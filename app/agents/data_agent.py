@@ -3,6 +3,7 @@ import re
 from typing import Any
 
 from app.db import DatabaseBackend
+from app.llm import OllamaClient
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,14 @@ QUERY_CATALOG_SQLITE = {
     ),
     "recent_sales_orders": QuerySpec(
         "recent_sales_orders", "orders", "SELECT 101 AS id, '2026-03-01' AS order_date, 'عميل نقدي' AS customer"
+    ),
+    "company_overview": QuerySpec(
+        "company_overview",
+        "employees, projects, tasks",
+        "SELECT "
+        "(SELECT COUNT(*) FROM employees) AS employee_count, "
+        "(SELECT COUNT(*) FROM projects) AS project_count, "
+        "(SELECT COUNT(*) FROM tasks WHERE status IN ('open', 'in_progress')) AS open_task_count",
     ),
 }
 
@@ -144,6 +153,14 @@ QUERY_CATALOG_MSSQL = {
         "COALESCE(NULLIF(CustomerName2, ''), CustomerName1, 'عميل نقدي') AS customer "
         "FROM IMSSalesOrder ORDER BY SalesOrderDate DESC",
     ),
+    "company_overview": QuerySpec(
+        "company_overview",
+        "Employee, Project, ITR_CRM_Tickets",
+        "SELECT "
+        "(SELECT COUNT(*) FROM Employee WHERE EmployeeStatus = 'A') AS employee_count, "
+        "(SELECT COUNT(*) FROM Project) AS project_count, "
+        "(SELECT COUNT(*) FROM ITR_CRM_Tickets) AS open_task_count",
+    ),
 }
 
 DEPARTMENTS: dict[str, tuple[str, str]] = {
@@ -206,30 +223,60 @@ class DataResult:
     answer: str
     data: list[dict[str, Any]]
     source: dict[str, Any] | None
+    routed_by: str = "deterministic"
+    composed_by: str = "template"
 
 
 class DataAgent:
-    """Executes reviewed read-only queries against SQLite or MS SQL Server."""
+    """Executes reviewed read-only queries against SQLite or MS SQL Server, enhanced with local Ollama LLM."""
 
-    def __init__(self, database_target: str | None = None, backend_type: str = "sqlite"):
+    def __init__(
+        self,
+        database_target: str | None = None,
+        backend_type: str = "sqlite",
+        llm_client: OllamaClient | None = None,
+    ):
         self.backend_type = backend_type
         self.database_target = database_target
         self.db = DatabaseBackend(backend_type=backend_type, database_path=database_target)
         self.catalog = QUERY_CATALOG_MSSQL if backend_type == "mssql" else QUERY_CATALOG_SQLITE
+        self.llm = llm_client
 
     def answer_question(self, question: str) -> DataResult:
         intent, dept_info = self._route(question)
+        routed_by = "deterministic"
+
+        if intent == "unsupported" and self.llm and self.llm.enabled:
+            llm_intent, llm_dept, llm_model = self.llm.classify_intent(question, list(DEPARTMENTS.keys()))
+            if llm_model and llm_intent != "unsupported":
+                intent = llm_intent
+                routed_by = f"ollama ({llm_model})"
+                if intent == "department_employees":
+                    matched_dept = self._resolve_department(llm_dept or question)
+                    if matched_dept:
+                        dept_info = matched_dept
+                    else:
+                        intent = "employee_directory"
+
         if intent == "unsupported" or intent not in self.catalog:
             unsupported_msg = (
                 "المعلومة دي مش واضحة قدامي في السيستم حالياً، ممكن تسألني عن الموظفين، الأقسام، المديونيات، المبيعات، أو التذاكر."
                 if self.backend_type == "mssql"
                 else "مش قادر أجاوب على السؤال ده من البيانات المتاحة عندي. جرّب تسأل عن عدد الموظفين أو الأقسام، حالة المشاريع، العملاء، أو المهام والتذاكر."
             )
+            composed_by = "template"
+            if self.llm and self.llm.enabled:
+                llm_ans, llm_model = self.llm.compose_answer(question, "unsupported", [], unsupported_msg)
+                if llm_model:
+                    unsupported_msg = llm_ans
+                    composed_by = f"ollama ({llm_model})"
             return DataResult(
-                intent=intent,
+                intent="unsupported",
                 answer=unsupported_msg,
                 data=[],
                 source=None,
+                routed_by=routed_by,
+                composed_by=composed_by,
             )
 
         spec = self.catalog[intent]
@@ -247,16 +294,36 @@ class DataAgent:
             display_param = None
 
         if self.backend_type == "mssql":
-            answer = self._format_answer_mssql(intent, data, display_param)
+            fallback_answer = self._format_answer_mssql(intent, data, display_param)
         else:
-            answer = self._format_answer_sqlite(intent, data, display_param)
+            fallback_answer = self._format_answer_sqlite(intent, data, display_param)
+
+        answer = fallback_answer
+        composed_by = "template"
+        if self.llm and self.llm.enabled:
+            llm_ans, llm_model = self.llm.compose_answer(question, intent, data, fallback_answer)
+            if llm_model:
+                answer = llm_ans
+                composed_by = f"ollama ({llm_model})"
 
         return DataResult(
             intent=intent,
             answer=answer,
             data=data,
             source={"table": spec.table, "query_id": spec.query_id, "row_count": len(data)},
+            routed_by=routed_by,
+            composed_by=composed_by,
         )
+
+    @staticmethod
+    def _resolve_department(text: str) -> tuple[str, str] | None:
+        lowered = text.casefold().strip()
+        if lowered in DEPARTMENTS:
+            return DEPARTMENTS[lowered]
+        for key, dept_tuple in DEPARTMENTS.items():
+            if key in lowered or dept_tuple[0].casefold() in lowered or dept_tuple[1].casefold() in lowered:
+                return dept_tuple
+        return None
 
     def _route(self, question: str) -> tuple[str, tuple[str, str] | None]:
         text = question.casefold()
@@ -422,6 +489,16 @@ class DataAgent:
             more = f" (وفيه غيرهم، الإجمالي {len(rows)} تذكرة)" if len(rows) > 5 else ""
             return f"عندنا {len(rows)} تذكرة وشكوى مفتوحة حالياً محتاجة متابعة، وأهمهم: {tasks_str}{more}."
 
+        if intent == "company_overview":
+            if not rows:
+                return "مفيش بيانات عامة متاحة حالياً."
+            r = rows[0]
+            return (
+                f"ملخص وضع الشركة حالياً: عندنا {r.get('employee_count', 0)} موظف، "
+                f"و{r.get('project_count', 0)} مشاريع، "
+                f"و{r.get('open_task_count', 0)} تذكرة مسجلة."
+            )
+
         return "المعلومة دي مش واضحة قدامي في السيستم حالياً، ممكن تسألني عن الموظفين، الأقسام، المديونيات، المبيعات، أو التذاكر."
 
     def _format_answer_sqlite(self, intent: str, rows: list[dict[str, Any]], parameter: str | None) -> str:
@@ -501,5 +578,15 @@ class DataAgent:
             tasks = "; ".join(f"تذكرة #{r['id']}: {r['title']}" for r in rows[:5])
             more = f" وغيرهم من إجمالي {len(rows)}" if len(rows) > 5 else ""
             return f"لقيت {len(rows)} مهمة مفتوحة أو لسه شغالة: {tasks}{more}."
+
+        if intent == "company_overview":
+            if not rows:
+                return "مفيش بيانات عامة متاحة حالياً."
+            r = rows[0]
+            return (
+                f"ملخص وضع الشركة حالياً: عندنا {r.get('employee_count', 0)} موظف، "
+                f"و{r.get('project_count', 0)} مشاريع مسجلة، "
+                f"و{r.get('open_task_count', 0)} مهام أو تذاكر مفتوحة."
+            )
 
         return "مش متاح عندي إجابة للسؤال ده."

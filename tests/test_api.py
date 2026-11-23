@@ -102,3 +102,30 @@ def test_agent_database_connection_rejects_writes(tmp_path):
     with closing(connect_read_only(database_path)) as connection:
         with pytest.raises(sqlite3.OperationalError):
             connection.execute("DELETE FROM employees")
+
+
+def test_ollama_llm_routes_open_questions_and_composes_grounded_answer(tmp_path, monkeypatch):
+    from app.llm import OllamaClient
+
+    def fake_classify(self, question, department_keys):
+        return "company_overview", None, "qwen2.5:1.5b"
+
+    def fake_compose(self, question, intent, rows, fallback_answer):
+        assert intent == "company_overview"
+        assert rows == [{"employee_count": 6, "project_count": 3, "open_task_count": 3}]
+        return "يا فندم الشركة حالياً فيها 6 موظفين و3 مشاريع شغالة و3 مهام مفتوحة.", "qwen2.5:1.5b"
+
+    monkeypatch.setattr(OllamaClient, "classify_intent", fake_classify)
+    monkeypatch.setattr(OllamaClient, "compose_answer", fake_compose)
+
+    app = create_app(tmp_path / "test_llm.db", use_llm=True)
+    with TestClient(app) as client:
+        response = client.post("/api/v1/ask", json={"question": "طمني على وضع الشركة النهاردة إيه الأخبار؟"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["intent"] == "company_overview"
+    assert body["data"] == [{"employee_count": 6, "project_count": 3, "open_task_count": 3}]
+    assert "6 موظفين" in body["answer"]
+    assert body["trace"][0]["component"] == "ollama (qwen2.5:1.5b)"
+    assert body["trace"][-1]["component"] == "ollama (qwen2.5:1.5b)"

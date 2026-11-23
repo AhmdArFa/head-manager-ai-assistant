@@ -6,21 +6,40 @@ from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.db import configured_database_path, initialize_database, is_mssql_configured
+from app.llm import OllamaClient
 from app.orchestrator import ChiefOrchestrator
 from app.schemas import AskRequest, AskResponse, HealthResponse
 
 
-def create_app(database_path: str | Path | None = None) -> FastAPI:
+def create_app(database_path: str | Path | None = None, use_llm: bool | None = None) -> FastAPI:
+    if use_llm is None:
+        # Enable local Ollama LLM by default for live application; keep isolated db unit tests deterministic unless requested
+        llm_client = OllamaClient() if database_path is None else None
+    else:
+        llm_client = OllamaClient(enabled=True) if use_llm else None
+
     if database_path is not None:
         db_path = Path(database_path)
         initialize_database(db_path)
-        orchestrator = ChiefOrchestrator(database_target=str(db_path), backend_type="sqlite")
+        orchestrator = ChiefOrchestrator(
+            database_target=str(db_path),
+            backend_type="sqlite",
+            llm_client=llm_client,
+        )
     elif is_mssql_configured():
-        orchestrator = ChiefOrchestrator(database_target=None, backend_type="mssql")
+        orchestrator = ChiefOrchestrator(
+            database_target=None,
+            backend_type="mssql",
+            llm_client=llm_client,
+        )
     else:
         db_path = configured_database_path()
         initialize_database(db_path)
-        orchestrator = ChiefOrchestrator(database_target=str(db_path), backend_type="sqlite")
+        orchestrator = ChiefOrchestrator(
+            database_target=str(db_path),
+            backend_type="sqlite",
+            llm_client=llm_client,
+        )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
