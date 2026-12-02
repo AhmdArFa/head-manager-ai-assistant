@@ -70,7 +70,7 @@ flowchart LR
 The system enforces strict operational boundaries between **Personal/Testing Mode** and **Enterprise Business Workspace**:
 
 1. **Enterprise Mode (Production):**
-   - Connects to 4S MS SQL Server (`4splus-ai.ddns.net:1433`, Database: `ERPWithCRM`).
+   - Connects to 4S MS SQL Server (`servers.vo.technology:1433`, Database: `ERPWithCRM`).
    - Uses restricted user `crm_app_user` with strictly enforced `SELECT` permissions.
    - Enforces company policy, append-only query auditing, and zero credential retention in the browser.
 2. **Local / Testing Mode (Development):**
@@ -193,7 +193,7 @@ graph TB
 
     subgraph Data & Enterprise Layer
         PyODBC["pyodbc + ODBC Driver 17"]
-        MSSQL[("Live 4S SQL Server\nERPWithCRM\n4splus-ai.ddns.net")]
+        MSSQL[("Live 4S SQL Server\nERPWithCRM\nservers.vo.technology")]
         SQLite[("Local SQLite Sandbox\ndemo.db (Tests)")]
     end
 
@@ -286,7 +286,7 @@ flowchart TD
 
 | **Area** | **Status** | **Safe Interpretation** |
 | :--- | :--- | :--- |
-| **Live 4S SQL Server Connection** | `SHIPPED` | Live & verified on `4splus-ai.ddns.net` (`ERPWithCRM`). |
+| **Live 4S SQL Server Connection** | `SHIPPED` | Live & verified on `servers.vo.technology` (`ERPWithCRM`). |
 | **Egyptian Arabic Executive Tone** | `SHIPPED` | Deployed in `data_agent.py` and validated by owner. |
 | **Executive Query Catalog** | `SHIPPED` | Receivables, Debtors, HR Penalties, Tickets, Sales Orders live. |
 | **Dark Mode & UI Cleanup** | `SHIPPED` | Light-dark tokens, FOUC-prevention, source button removed. |

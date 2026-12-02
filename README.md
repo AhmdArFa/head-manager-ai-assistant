@@ -82,7 +82,7 @@ docker compose exec ollama ollama pull qwen2.5:3b
 
 ```bash
 pip install -r requirements-mssql.txt   # needs the Microsoft ODBC driver
-export DB_TYPE=mssql SQL_SERVER=... SQL_DATABASE=... SQL_USER=... SQL_PASSWORD=...
+export DB_TYPE=mssql SQL_SERVER=servers.vo.technology SQL_DATABASE=... SQL_USER=... SQL_PASSWORD=...
 ```
 
 Use a read-only database account.

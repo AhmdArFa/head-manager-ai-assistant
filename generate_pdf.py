@@ -575,7 +575,7 @@ HTML_CONTENT = """<!DOCTYPE html>
         <div style="color:#7d8590; font-weight:700;">Product Owner</div>
         <div style="color:#ffffff; font-weight:700;">Ahmed Gamal Arfa (Data & AI Engineer · Microsoft & Google Certified)</div>
         <div style="color:#7d8590; font-weight:700;">Live Core DB</div>
-        <div style="color:#ffffff;">4S Plus MS SQL Server (<code>ERPWithCRM</code> at <code>4splus-ai.ddns.net</code>)</div>
+        <div style="color:#ffffff;">4S Plus MS SQL Server (<code>ERPWithCRM</code> at <code>servers.vo.technology</code>)</div>
         <div style="color:#7d8590; font-weight:700;">Source Repo</div>
         <div style="color:#00e599;">https://github.com/AhmdArFa/head-manager-ai-assistant</div>
       </div>
@@ -850,7 +850,7 @@ HTML_CONTENT = """<!DOCTYPE html>
     <div class="grid-3">
       <div class="card">
         <div class="card-label">DATABASE HOST</div>
-        <div class="card-value">4splus-ai.ddns.net</div>
+        <div class="card-value">servers.vo.technology</div>
         <div class="card-desc">Port 1433, encrypted TLS, authenticated via dedicated service account.</div>
       </div>
       <div class="card">
