@@ -132,3 +132,11 @@ def test_ollama_llm_routes_open_questions_and_composes_grounded_answer(tmp_path,
     assert "6 موظفين" in body["answer"]
     assert body["trace"][0]["component"] == "ollama (qwen2.5:1.5b)"
     assert body["trace"][-1]["component"] == "ollama (qwen2.5:1.5b)"
+
+
+def test_mssql_connection_string_uses_the_configured_port(monkeypatch):
+    from app.db import get_mssql_connection_string
+
+    monkeypatch.setenv("SQL_SERVER", "servers.vo.technology")
+    monkeypatch.setenv("SQL_PORT", "4321")
+    assert "SERVER=servers.vo.technology,4321;" in get_mssql_connection_string()

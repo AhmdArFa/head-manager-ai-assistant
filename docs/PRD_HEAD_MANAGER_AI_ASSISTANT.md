@@ -70,7 +70,7 @@ flowchart LR
 The system enforces strict operational boundaries between **Personal/Testing Mode** and **Enterprise Business Workspace**:
 
 1. **Enterprise Mode (Production):**
-   - Connects to 4S MS SQL Server (`servers.vo.technology:1433`, Database: `ERPWithCRM`).
+   - Connects to 4S MS SQL Server (`servers.vo.technology:4321`, Database: `ERPWithCRM`).
    - Uses restricted user `crm_app_user` with strictly enforced `SELECT` permissions.
    - Enforces company policy, append-only query auditing, and zero credential retention in the browser.
 2. **Local / Testing Mode (Development):**

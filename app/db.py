@@ -135,6 +135,9 @@ def connect_read_only(database_path: str | Path) -> sqlite3.Connection:
 
 def get_mssql_connection_string() -> str:
     server = os.getenv("SQL_SERVER", "")
+    port = os.getenv("SQL_PORT", "").strip()
+    if port and "," not in server:
+        server = f"{server},{port}"  # SQL Server ODBC syntax: host,port
     database = os.getenv("SQL_DATABASE", "")
     user = os.getenv("SQL_USER", "")
     password = os.getenv("SQL_PASSWORD", "")
