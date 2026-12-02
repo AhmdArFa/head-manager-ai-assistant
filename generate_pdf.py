@@ -1164,6 +1164,9 @@ def generate():
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Google\Chrome\Application\chrome.exe"
     ]
+    import shutil
+
+    edge_paths += [shutil.which(n) for n in ("google-chrome", "chromium", "chromium-browser", "microsoft-edge") if shutil.which(n)]
     browser_bin = None
     for p in edge_paths:
         if os.path.exists(p):
@@ -1179,6 +1182,7 @@ def generate():
         browser_bin,
         "--headless",
         "--disable-gpu",
+        "--no-sandbox",
         f"--print-to-pdf={pdf_path}",
         "--no-pdf-header-footer",
         html_path
