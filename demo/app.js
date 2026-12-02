@@ -82,7 +82,20 @@ function renderAnswer(body) {
   } else {
     evidence.append(node("p", "empty-data", source ? "لم يُرجع الاستعلام أي سجلات." : "لم يتم تشغيل استعلام في قاعدة البيانات لهذا السؤال."));
   }
+  if (source && source.sql) {
+    const sqlBox = node("pre", "generated-sql", source.sql);
+    sqlBox.setAttribute("dir", "ltr");
+    evidence.append(sqlBox);
+  }
   content.append(evidence);
+  if (Array.isArray(body.citations) && body.citations.length) {
+    const cites = node("section", "evidence-section");
+    cites.append(node("div", "evidence-title", "المصادر (مستندات الشركة)"));
+    body.citations.forEach((c) => {
+      cites.append(node("p", "empty-data", `[${c.id}] ${c.document} / ${c.section}: ${c.excerpt}`));
+    });
+    content.append(cites);
+  }
 
   if (Array.isArray(body.trace) && body.trace.length) {
     content.append(renderTrace(body.trace));
@@ -129,8 +142,8 @@ function renderTrace(steps) {
   steps.forEach((step) => {
     const item = node("div", "trace-item");
     const track = node("span", "trace-track");
-    const skipped = step.status === "skipped";
-    track.append(node("span", skipped ? "trace-node skipped" : "trace-node", skipped ? "–" : "✓"));
+    const skipped = step.status === "skipped" || step.status === "rejected";
+    track.append(node("span", skipped ? "trace-node skipped" : "trace-node", step.status === "rejected" ? "✕" : skipped ? "–" : "✓"));
     const copy = node("div", "trace-copy");
     const copyHead = node("div", "trace-copy-head");
     copyHead.append(node("strong", "", humanize(step.step || "step")));
@@ -167,7 +180,7 @@ async function askQuestion(question) {
   try {
     const response = await fetch("/api/v1/ask", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...apiKeyHeader() },
       body: JSON.stringify({ question: trimmedQuestion }),
     });
     if (!response.ok) {
@@ -290,3 +303,15 @@ function initTheme() {
 
 initTheme();
 checkApi();
+
+function apiKeyHeader() {
+  const input = document.getElementById("apiKeyInput");
+  const key = input ? input.value.trim() : "";
+  if (key) sessionStorage.setItem("hm_api_key", key);
+  return key ? { "X-API-Key": key } : {};
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  const input = document.getElementById("apiKeyInput");
+  if (input) input.value = sessionStorage.getItem("hm_api_key") || "";
+});

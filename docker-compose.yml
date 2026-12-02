@@ -1,0 +1,23 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      OLLAMA_BASE_URL: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:3b}
+      OLLAMA_ENABLED: "true"
+      # Example keys for the demo only. Replace before sharing the service.
+      API_KEYS: ${API_KEYS:-}
+    volumes:
+      - app-data:/srv/data
+    depends_on:
+      - ollama
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama-models:/root/.ollama
+    # Pull the model once:  docker compose exec ollama ollama pull qwen2.5:3b
+volumes:
+  app-data:
+  ollama-models:

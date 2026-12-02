@@ -11,25 +11,45 @@ class SourceEvidence(BaseModel):
     table: str
     query_id: str
     row_count: int
+    sql: str | None = None
+    truncated: bool = False
+
+
+class Citation(BaseModel):
+    id: int
+    document: str
+    section: str
+    score: float
+    excerpt: str
 
 
 class TraceStep(BaseModel):
     step: str
     component: str
-    status: Literal["completed", "skipped"]
+    status: Literal["completed", "skipped", "rejected"]
     detail: str
 
 
 class AskResponse(BaseModel):
     request_id: str
     question: str
+    role: str = "executive"
+    agent: str = "data_agent"
     intent: str
     answer: str
     data: list[dict[str, Any]] = Field(default_factory=list)
     sources: list[SourceEvidence] = Field(default_factory=list)
+    citations: list[Citation] = Field(default_factory=list)
     trace: list[TraceStep] = Field(default_factory=list)
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok"]
     service: str
+
+
+class WhoAmIResponse(BaseModel):
+    role: str
+    description: str
+    tables: list[str]
+    all_access: bool

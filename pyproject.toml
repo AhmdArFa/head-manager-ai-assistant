@@ -1,9 +1,22 @@
 [project]
 name = "head-manager-ai-assistant"
-version = "0.1.0"
-description = "Extensible, data-grounded Chief Orchestrator API starter"
+version = "0.3.0"
+description = "Role-aware multi-agent company assistant: open text-to-SQL with a safety validator, plus a cited document (RAG) agent"
 requires-python = ">=3.10"
+license = { text = "MIT" }
+
+[project.optional-dependencies]
+mssql = ["pyodbc>=5.0,<6.0"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["generate_pdf.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501", "B905", "B008"]

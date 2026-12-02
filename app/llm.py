@@ -1,6 +1,7 @@
 import json
 import os
 from typing import Any
+
 import httpx
 
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
@@ -172,3 +173,68 @@ class OllamaClient:
                 return answer, model
         except Exception:
             return fallback_answer, None
+
+
+SQL_SYSTEM_PROMPT = (
+    "You translate a manager's question (English or Arabic) into ONE read-only SQL SELECT statement.\n"
+    "Dialect: {dialect}.\n"
+    "Use ONLY these tables and columns:\n{schema}\n\n"
+    "Rules:\n"
+    "- Output a single SELECT (or WITH ... SELECT). Never modify data, never use PRAGMA, never reference other tables.\n"
+    "- Do not use schema prefixes. Add a LIMIT (or TOP for sql server) of at most {max_rows}.\n"
+    "- If the question cannot be answered with these tables and columns, set sql to null.\n"
+    'Respond ONLY with JSON: {{"sql": "<statement or null>"}}'
+)
+
+
+def _generate_sql(
+    self: "OllamaClient",
+    question: str,
+    schema_text: str,
+    dialect: str,
+    max_rows: int,
+    previous_sql: str | None = None,
+    error: str | None = None,
+) -> tuple[str | None, str | None]:
+    """Ask the local model for a SELECT statement. Returns (sql_or_None, model_used).
+
+    The output is untrusted text; app.sql_guard validates it before any execution.
+    """
+    model = self.resolve_model()
+    if not model:
+        return None, None
+    user = question
+    if previous_sql and error:
+        user = f"{question}\n\nYour previous SQL failed.\nSQL: {previous_sql}\nError: {error}\nReturn a corrected statement."
+    try:
+        with httpx.Client(timeout=self.timeout) as client:
+            resp = client.post(
+                f"{self.base_url}/api/chat",
+                json={
+                    "model": model,
+                    "stream": False,
+                    "format": "json",
+                    "options": {"temperature": 0.0},
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": SQL_SYSTEM_PROMPT.format(
+                                dialect=dialect, schema=schema_text, max_rows=max_rows
+                            ),
+                        },
+                        {"role": "user", "content": user},
+                    ],
+                },
+            )
+            if resp.status_code != 200:
+                return None, None
+            parsed = json.loads(resp.json().get("message", {}).get("content", "{}"))
+            sql = parsed.get("sql")
+            if not isinstance(sql, str) or not sql.strip() or sql.strip().lower() == "null":
+                return None, model
+            return sql.strip(), model
+    except Exception:
+        return None, None
+
+
+OllamaClient.generate_sql = _generate_sql

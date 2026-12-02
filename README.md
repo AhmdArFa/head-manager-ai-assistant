@@ -1,76 +1,126 @@
 # Head Manager AI Assistant
 
-A small, extensible Chief Orchestrator starter for answering company questions from structured data. The first deliverable is intentionally narrow: a working FastAPI endpoint backed by a local SQLite database, with a deterministic data agent and traceable source metadata.
+[![CI](https://github.com/AhmdArFa/head-manager-ai-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/AhmdArFa/head-manager-ai-assistant/actions/workflows/ci.yml)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
 
-> **Data notice:** the included database is seeded with clearly synthetic demo records. This starter does not connect to Ahmed's employer or any real company system yet. No company credentials or schema were provided, so connecting private organizational data is a later, explicit step.
+A role-aware, multi-agent company assistant. A department head asks any question in English or Egyptian Arabic. A Chief Orchestrator routes it to a specialist agent, and every answer comes back with its evidence: the SQL that ran, the rows, or the cited document passages.
 
-## First working step
+- **Data agent, open text-to-SQL.** A local LLM (Ollama) writes its own `SELECT` for questions no one planned for. A validator and a restricted database connection make sure it can only read what the caller's role allows.
+- **Document agent (RAG).** Answers policy questions from company documents with numbered citations. Documents are filtered by role before retrieval.
+- **Role-based access control at the data level.** The finance head sees finance data, employee affairs sees only the employee directory, HR sees what HR needs. This is enforced in the database layer, not in the UI.
+- **Honest failure.** Unclear, unanswerable or unsafe requests are refused and traced. Nothing is guessed.
 
-`POST /api/v1/ask` accepts a business question, routes it through the Chief Orchestrator to the Data Agent, runs a reviewed read-only SQL query from a fixed catalog, and returns an answer with the queried table and row count. Unknown question types are reported honestly rather than guessed.
+> **Data notice:** the included database and documents are clearly synthetic demo data. This project does not connect to any real company system unless you configure one.
 
-Assistant answer text is written in natural colloquial Egyptian Arabic. Names, job titles, department names, and database statuses remain as stored in the source data; the evidence and execution trace are unchanged.
+## Architecture
 
-Current supported questions include:
+```text
+Client (X-API-Key) -> FastAPI -> role resolved from the key
+                              -> Chief Orchestrator
+                                   |-- policy question -> Document agent (BM25 retrieval + citations, role-filtered)
+                                   '-- everything else -> Data agent
+                                          1. LLM writes a SELECT from the role's visible schema
+                                          2. sql_guard validates it (SELECT only, allowlisted tables, no schema prefixes)
+                                          3. runs read-only through the role's restricted views, row limit applied
+                                          4. answer composed only from the returned rows
+                                          fallback (no model, or refused): reviewed query catalog
+```
 
-- “How many employees do we have?” / “كام موظف عندنا؟”
-- “Who works in Engineering?” / “مين في قسم Engineering؟”
-- “What is the status of our projects?” / “حالة المشاريع إيه؟”
-- “What open tasks need attention?” / “ما هي المهام المفتوحة؟”
+## How access control works
 
-The endpoint does not accept or execute SQL supplied by a user or language model. The database connection used for answering questions opens in SQLite read-only mode. The sample records are synthetic and intended only to make the API runnable and testable.
+The role comes from a server-side key (`API_KEYS=key:role,...`), never from the request body.
 
-## Run locally
+| Role | Can read |
+| --- | --- |
+| `executive` | everything |
+| `hr` | employees (all columns), payroll, projects, tasks, HR policy documents |
+| `employee_affairs` | employees: `id, name, department, title` only. HR policy documents |
+| `finance` | expenses, payroll, employees (`id, name, department` only), projects owned by Finance, finance policy documents |
 
-Requires Python 3.10 or later.
+Layers, from outside in:
+
+1. **Schema shown to the model** lists only the tables and columns of the role.
+2. **`app/sql_guard.py`** accepts exactly one `SELECT`/`WITH`, rejects writes, `PRAGMA`, `ATTACH`, multiple statements, system tables and schema-qualified names, and any table outside the role.
+3. **Restricted views.** On SQLite, each permitted table is shadowed by a temp view with only the allowed columns and rows (`row_filter`), on a read-only connection with an authorizer that denies everything except `SELECT`. `SELECT *` still cannot return a hidden column or row.
+4. **Row limit** (default 100) with a `truncated` flag.
+5. **Documents** carry a `<!-- scope: hr -->` header and are filtered per role before ranking, so a role never sees a citation it should not.
+
+Roles live in `app/rbac.py`, or in your own JSON file via `ROLES_FILE` (tables, columns, row filters, document scopes). With SQL Server the table allowlist is enforced by the validator; use per-role database accounts or views for column and row limits there.
+
+## Quick start
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate             # Windows PowerShell: .venv\\Scripts\\Activate.ps1
+source .venv/bin/activate              # Windows PowerShell: .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+cp .env.example .env                   # then edit
 uvicorn app.main:app --reload
 ```
 
-The first run creates `data/company_demo.db` and seeds sample rows. Open `http://127.0.0.1:8000/docs` for interactive API docs.
+Open <http://127.0.0.1:8000/> for the demo UI or `/docs` for the API. Without Ollama the app still runs and answers a fixed set of reviewed questions. With Ollama (`ollama pull qwen2.5:3b`) it answers open questions.
 
-Example request:
+Call the API with a role key:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/api/v1/ask \\
-  -H 'Content-Type: application/json' \\
-  -d '{"question":"How many employees do we have?"}'
+export API_KEYS=fin-key:finance,hr-key:hr,aff-key:employee_affairs
+uvicorn app.main:app &
+curl -X POST http://127.0.0.1:8000/api/v1/ask \
+  -H 'Content-Type: application/json' -H 'X-API-Key: fin-key' \
+  -d '{"question":"What is our total payroll for October 2026?"}'
 ```
 
-The database path can be changed with `DATABASE_PATH`; copy `.env.example` as a reminder of the setting (environment variables are read directly, no dotenv package is required). The configured file must already contain the expected demo schema in this starter.
+The response includes `answer`, `data`, `sources[].sql`, `citations`, the `role` used and a step-by-step `trace`. `GET /api/v1/whoami` shows what a key can reach. If `API_KEYS` is empty the app runs in open demo mode as `executive`.
 
-## Test
+### Docker
+
+```bash
+docker compose up --build
+docker compose exec ollama ollama pull qwen2.5:3b
+```
+
+### SQL Server (optional)
+
+```bash
+pip install -r requirements-mssql.txt   # needs the Microsoft ODBC driver
+export DB_TYPE=mssql SQL_SERVER=... SQL_DATABASE=... SQL_USER=... SQL_PASSWORD=...
+```
+
+Use a read-only database account.
+
+## Tests and linting
 
 ```bash
 pip install -r requirements-dev.txt
+ruff check .
 pytest
 ```
 
-## Structure
+The suite runs offline with a scripted fake LLM: validator attacks, role isolation at the database layer, the repair loop, row limits, document filtering and the HTTP API.
+
+## Project layout
 
 ```text
 app/
-  agents/data_agent.py   Reviewed query catalog and grounded responses
-  db.py                  SQLite schema, demo seed and read-only connection
-  main.py                FastAPI app and /health, /api/v1/ask endpoints
-  orchestrator.py        Small routing layer, designed for future agents
-  schemas.py             Request/response contracts
- tests/                  API behavior tests using isolated temporary databases
- docs/roadmap.md          Step-by-step plan; each step ends in a working API
+  main.py                FastAPI app, API-key to role resolution
+  orchestrator.py        Routes to the document or data agent, builds the trace and audit log
+  rbac.py                Roles, table/column/row policies, API key loading
+  sql_guard.py           Validator for model-written SQL
+  db.py                  Schema/seed, role-scoped read-only execution, SQL Server client
+  llm.py                 Ollama client: intent routing, SQL generation, grounded answers
+  agents/
+    sql_agent.py         Open text-to-SQL with validation and one repair attempt
+    data_agent.py        Text-to-SQL first, reviewed query catalog as fallback
+    rag_agent.py         Role-filtered retrieval with citations
+knowledge/               Synthetic policy documents with scope headers
+demo/                    Static UI (shows SQL, citations, role)
+docs/                    PRD and roadmap
+tests/                   pytest suite
 ```
 
-## Architecture and scope
+## Limits
 
-```text
-Client -> FastAPI -> Chief Orchestrator -> Data Agent -> read-only SQLite
-                                        -> evidence + answer + trace -> Client
-```
+- Small local models write imperfect SQL. Failed queries get one repair attempt, then the request falls back to the reviewed catalog or is refused. Accuracy depends on the model you run.
+- Retrieval is keyword based (BM25). Embeddings are a natural next step.
+- The demo key map is for development. Use a real identity provider before exposing it.
 
-The modular boundaries borrow architectural ideas—not implementation code—from [Gnanasudharsan/enterprise-agentic-assistant](https://github.com/Gnanasudharsan/enterprise-agentic-assistant): a central supervisor, focused agents, grounded evidence, read-only data access, and incremental phases with a verified deliverable. This first version deliberately avoids LangGraph, an LLM, document retrieval, external integrations, and actions; adding those before the first endpoint works would add unnecessary setup and risk.
-
-## Next steps
-
-See [the roadmap](docs/roadmap.md). The next real-data milestone needs the target database type, an approved read-only account or connection mechanism, and the relevant table/schema details. Do not put production passwords in source control; use environment variables or a secrets manager when the integration is designed.
+See [docs/roadmap.md](docs/roadmap.md) for what is next.

@@ -1,8 +1,8 @@
-from contextlib import closing
 import sqlite3
+from contextlib import closing
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
 from app.db import connect_read_only, initialize_database
 from app.main import create_app
@@ -41,7 +41,9 @@ def test_employee_count_is_read_from_database(tmp_path):
     body = response.json()
     assert body["intent"] == "employee_count"
     assert body["data"] == [{"employee_count": 6}]
-    assert body["sources"] == [{"table": "employees", "query_id": "employee_count", "row_count": 1}]
+    assert body["sources"][0]["table"] == "employees"
+    assert body["sources"][0]["query_id"] == "employee_count"
+    assert body["sources"][0]["row_count"] == 1
     assert body["answer"] == "البيانات المسجلة عندي فيها 6 موظف."
     assert body["trace"][1]["component"] == "data_agent"
 
@@ -74,7 +76,8 @@ def test_project_status_answer_is_in_colloquial_egyptian_arabic(tmp_path):
     assert response.status_code == 200
     assert body["intent"] == "project_status"
     assert body["answer"].startswith("لقيت 3 مشروع. حالتهم:")
-    assert body["sources"] == [{"table": "projects", "query_id": "project_status", "row_count": 3}]
+    assert body["sources"][0]["query_id"] == "project_status"
+    assert body["sources"][0]["row_count"] == 3
     assert body["trace"][-1]["step"] == "compose_answer"
 
 

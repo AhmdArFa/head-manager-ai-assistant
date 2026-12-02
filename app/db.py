@@ -1,11 +1,18 @@
 import os
-from pathlib import Path
 import sqlite3
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
-from dotenv import load_dotenv
 
-load_dotenv()
+from app.rbac import Role
+from app.sql_guard import DEFAULT_MAX_ROWS, apply_row_limit_sqlite
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:  # python-dotenv is optional
+    pass
 
 DEFAULT_DATABASE_PATH = Path("data/company_demo.db")
 
@@ -78,6 +85,43 @@ def initialize_database(database_path: str | Path) -> None:
                     (4, "Confirm customer feedback", "open", 1, 4),
                 ],
             )
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS payroll (
+                id INTEGER PRIMARY KEY,
+                employee_id INTEGER NOT NULL REFERENCES employees(id),
+                month TEXT NOT NULL,
+                base_salary REAL NOT NULL,
+                bonus REAL NOT NULL DEFAULT 0
+            );
+            CREATE TABLE IF NOT EXISTS expenses (
+                id INTEGER PRIMARY KEY,
+                department TEXT NOT NULL,
+                category TEXT NOT NULL,
+                amount REAL NOT NULL,
+                expense_date TEXT NOT NULL
+            );
+            """
+        )
+        if connection.execute("SELECT COUNT(*) FROM payroll").fetchone()[0] == 0:
+            connection.executemany(
+                "INSERT INTO payroll (employee_id, month, base_salary, bonus) VALUES (?, ?, ?, ?)",
+                [
+                    (1, "2026-10", 32000, 2000), (2, "2026-10", 30000, 0),
+                    (3, "2026-10", 28000, 1500), (4, "2026-10", 22000, 3000),
+                    (5, "2026-10", 26000, 0), (6, "2026-10", 31000, 1000),
+                ],
+            )
+            connection.executemany(
+                "INSERT INTO expenses (department, category, amount, expense_date) VALUES (?, ?, ?, ?)",
+                [
+                    ("Engineering", "Cloud hosting", 12500.0, "2026-10-05"),
+                    ("Engineering", "Software licenses", 4200.0, "2026-10-12"),
+                    ("Sales", "Travel", 6800.0, "2026-10-18"),
+                    ("Finance", "Audit fees", 9000.0, "2026-10-25"),
+                    ("Operations", "Office supplies", 1750.0, "2026-11-02"),
+                ],
+            )
 
 
 def connect_read_only(database_path: str | Path) -> sqlite3.Connection:
@@ -142,3 +186,117 @@ class DatabaseBackend:
                 else:
                     rows = connection.execute(sql).fetchall()
                 return [dict(row) for row in rows]
+
+
+    def allowed_tables(self) -> list[str]:
+        """Tables the text-to-SQL agent may read. SQL_ALLOWED_TABLES overrides discovery."""
+        configured = [t.strip() for t in os.getenv("SQL_ALLOWED_TABLES", "").split(",") if t.strip()]
+        if configured:
+            return configured
+        if self.backend_type == "mssql":
+            from app.agents.data_agent import QUERY_CATALOG_MSSQL
+
+            return sorted({spec.table for spec in QUERY_CATALOG_MSSQL.values()})
+        path = self.database_path or configured_database_path()
+        with connect_read_only(path) as connection:
+            rows = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+            ).fetchall()
+        return [row["name"] for row in rows]
+
+    def describe_schema(self, tables: list[str]) -> dict[str, list[str]]:
+        """Return {table: ["column TYPE", ...]} for the allowlisted tables."""
+        schema: dict[str, list[str]] = {}
+        if self.backend_type == "mssql":
+            conn = connect_mssql_read_only()
+            try:
+                cursor = conn.cursor()
+                for table in tables:
+                    cursor.execute(
+                        "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = ?",
+                        (table,),
+                    )
+                    schema[table] = [f"{name} {dtype}" for name, dtype in cursor.fetchall()]
+            finally:
+                conn.close()
+            return schema
+        path = self.database_path or configured_database_path()
+        with connect_read_only(path) as connection:
+            for table in tables:
+                if not table.replace("_", "").isalnum():
+                    continue
+                info = connection.execute(f"PRAGMA table_info({table})").fetchall()
+                schema[table] = [f"{col['name']} {col['type']}" for col in info]
+        return schema
+
+    def execute_scoped(
+        self,
+        sql: str,
+        role: "Role",
+        params: tuple | list | None = None,
+        max_rows: int = DEFAULT_MAX_ROWS,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        """Run a SELECT with the role's data-level restrictions. Returns (rows, truncated).
+
+        SQLite: the query runs on a read-only connection where every table the role
+        may read is shadowed by a TEMP VIEW exposing only the permitted columns and
+        rows, tables outside the role do not exist for it, and an authorizer denies
+        everything except SELECT. The role's limits therefore hold even for
+        `SELECT *` or a model that ignores instructions.
+        SQL Server: table allowlist from the validator, read-only DB account, rows
+        capped client-side. Use per-role DB accounts or views for column and row
+        limits there.
+        """
+        if self.backend_type == "mssql":
+            conn = connect_mssql_read_only()
+            try:
+                cursor = conn.cursor()
+                cursor.execute(sql, params) if params else cursor.execute(sql)
+                cols = [c[0] for c in cursor.description]
+                fetched = cursor.fetchmany(max_rows + 1)
+                return [dict(zip(cols, row)) for row in fetched[:max_rows]], len(fetched) > max_rows
+            finally:
+                conn.close()
+
+        path = (self.database_path or configured_database_path())
+        connection = connect_read_only(path)
+        try:
+            underlying = {
+                row["name"] for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+                )
+            }
+            if role.all_access:
+                visible = {t.casefold() for t in underlying}
+            else:
+                # Shadow views are created while the connection can still write to TEMP.
+                connection.execute("PRAGMA query_only = OFF")
+                visible = set()
+                for table, policy in role.tables.items():
+                    real = next((u for u in underlying if u.casefold() == table.casefold()), None)
+                    if real is None:
+                        continue
+                    if policy.columns is None:
+                        cols = "*"
+                    else:
+                        cols = ", ".join(f'"{c}"' for c in policy.columns)
+                    where = f" WHERE {policy.row_filter}" if policy.row_filter else ""
+                    connection.execute(
+                        f'CREATE TEMP VIEW "{real}" AS SELECT {cols} FROM main."{real}"{where}'
+                    )
+                    visible.add(real.casefold())
+                connection.execute("PRAGMA query_only = ON")
+
+            def authorizer(action, arg1, arg2, db_name, source):
+                if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE):
+                    return sqlite3.SQLITE_OK
+                if action == sqlite3.SQLITE_READ and arg1 and arg1.casefold() in visible:
+                    return sqlite3.SQLITE_OK
+                return sqlite3.SQLITE_DENY
+
+            connection.set_authorizer(authorizer)
+            limited = apply_row_limit_sqlite(sql, max_rows + 1)
+            fetched = connection.execute(limited, params or ()).fetchall()
+            return [dict(row) for row in fetched[:max_rows]], len(fetched) > max_rows
+        finally:
+            connection.close()

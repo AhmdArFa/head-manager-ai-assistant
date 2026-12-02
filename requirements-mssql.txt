@@ -1,0 +1,3 @@
+# Optional: only needed for the SQL Server backend (requires the Microsoft ODBC driver on the host)
+-r requirements.txt
+pyodbc>=5.0,<6.0

@@ -1,9 +1,12 @@
-from dataclasses import dataclass
 import re
+import sqlite3
+from dataclasses import dataclass, field
 from typing import Any
 
+from app.agents.sql_agent import SqlAgent
 from app.db import DatabaseBackend
 from app.llm import OllamaClient
+from app.rbac import SQLITE_ROLES, Role
 
 
 @dataclass(frozen=True)
@@ -225,6 +228,8 @@ class DataResult:
     source: dict[str, Any] | None
     routed_by: str = "deterministic"
     composed_by: str = "template"
+    notes: list[dict[str, str]] = field(default_factory=list)
+    denied: bool = False
 
 
 class DataAgent:
@@ -241,8 +246,53 @@ class DataAgent:
         self.db = DatabaseBackend(backend_type=backend_type, database_path=database_target)
         self.catalog = QUERY_CATALOG_MSSQL if backend_type == "mssql" else QUERY_CATALOG_SQLITE
         self.llm = llm_client
+        self.sql_agent = SqlAgent(self.db, llm_client) if llm_client else None
 
-    def answer_question(self, question: str) -> DataResult:
+    def _open_question(self, question: str, role: Role) -> tuple[DataResult | None, list[dict[str, str]]]:
+        """Try open-ended text-to-SQL. Returns (result, trace_notes); result is None to fall back."""
+        notes: list[dict[str, str]] = []
+        outcome = self.sql_agent.run(question, role)
+        if outcome.status == "answered":
+            fallback = f"لقيت {len(outcome.rows)} نتيجة: " + str(outcome.rows[:5])
+            answer, composed_by = fallback, "template"
+            llm_ans, llm_model = self.llm.compose_answer(question, "text_to_sql", outcome.rows, fallback)
+            if llm_model:
+                answer, composed_by = llm_ans, f"ollama ({llm_model})"
+            notes.append({"step": "generate_sql", "component": f"ollama ({outcome.model})", "status": "completed",
+                          "detail": f"Model wrote a SELECT: {outcome.sql}"})
+            notes.append({"step": "validate_sql", "component": "sql_guard", "status": "completed",
+                          "detail": f"Single SELECT over allowed tables ({', '.join(outcome.tables)}) for role '{role.name}'; "
+                                    f"row limit {self.sql_agent.max_rows}" + ("; result truncated" if outcome.truncated else "")})
+            return DataResult(
+                intent="text_to_sql",
+                answer=answer,
+                data=outcome.rows,
+                source={"table": ", ".join(outcome.tables), "query_id": "generated_sql",
+                        "row_count": len(outcome.rows), "sql": outcome.sql, "truncated": outcome.truncated},
+                routed_by=f"ollama ({outcome.model})",
+                composed_by=composed_by,
+                notes=notes,
+            ), notes
+        status = "rejected" if outcome.status == "rejected" else "skipped"
+        notes.append({"step": "validate_sql", "component": "sql_guard", "status": status,
+                      "detail": f"Open query not run ({outcome.status}): {outcome.reason}"})
+        return None, notes
+
+    def _catalog_tables(self, spec: QuerySpec) -> list[str]:
+        return [t.strip() for t in spec.table.split(",") if t.strip()]
+
+    def answer_question(self, question: str, role: Role | None = None) -> DataResult:
+        role = role or SQLITE_ROLES["executive"]
+        notes: list[dict[str, str]] = []
+        if self.sql_agent and self.llm and self.llm.enabled:
+            result, notes = self._open_question(question, role)
+            if result is not None:
+                return result
+        result = self._answer_from_catalog(question, role)
+        result.notes = notes + result.notes
+        return result
+
+    def _answer_from_catalog(self, question: str, role: Role) -> DataResult:
         intent, dept_info = self._route(question)
         routed_by = "deterministic"
 
@@ -281,17 +331,42 @@ class DataAgent:
 
         spec = self.catalog[intent]
         self._validate_catalog_query(spec.sql)
+        blocked = [t for t in self._catalog_tables(spec) if not role.can_read_table(t)]
+        if blocked:
+            return DataResult(
+                intent="access_denied",
+                answer=f"صلاحيتك ({role.name}) مش بتسمح بالوصول للبيانات دي. الاستعلام ما اتنفذش.",
+                data=[],
+                source=None,
+                routed_by=routed_by,
+                composed_by="template",
+                notes=[{"step": "access_control", "component": "rbac", "status": "rejected",
+                        "detail": f"Role '{role.name}' cannot read: {', '.join(blocked)}"}],
+                denied=True,
+            )
 
-        if intent == "department_employees" and dept_info:
-            if self.backend_type == "mssql":
-                params = (dept_info[0], dept_info[1])
+        try:
+            if intent == "department_employees" and dept_info:
+                if self.backend_type == "mssql":
+                    params = (dept_info[0], dept_info[1])
+                else:
+                    params = (dept_info[0],)
+                data, _ = self.db.execute_scoped(spec.sql, role, params)
+                display_param = dept_info[1] if self.backend_type == "mssql" else dept_info[0]
             else:
-                params = (dept_info[0],)
-            data = self.db.execute_query(spec.sql, params)
-            display_param = dept_info[1] if self.backend_type == "mssql" else dept_info[0]
-        else:
-            data = self.db.execute_query(spec.sql)
-            display_param = None
+                data, _ = self.db.execute_scoped(spec.sql, role)
+                display_param = None
+        except sqlite3.Error as exc:
+            return DataResult(
+                intent="access_denied",
+                answer=f"صلاحيتك ({role.name}) مش بتسمح بالأعمدة أو الصفوف المطلوبة. الاستعلام ما اتنفذش.",
+                data=[],
+                source=None,
+                routed_by=routed_by,
+                notes=[{"step": "access_control", "component": "rbac", "status": "rejected",
+                        "detail": f"Role '{role.name}' blocked at the data layer: {exc}"}],
+                denied=True,
+            )
 
         if self.backend_type == "mssql":
             fallback_answer = self._format_answer_mssql(intent, data, display_param)
