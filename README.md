@@ -6,7 +6,9 @@
 A role-aware, multi-agent company assistant. A department head asks any question in English or Egyptian Arabic. A Chief Orchestrator routes it to a specialist agent, and every answer comes back with its evidence: the SQL that ran, the rows, or the cited document passages.
 
 - **Data agent, open text-to-SQL.** A local LLM (Ollama) writes its own `SELECT` for questions no one planned for. A validator and a restricted database connection make sure it can only read what the caller's role allows.
-- **Document agent (RAG).** Answers policy questions from company documents with numbered citations. Documents are filtered by role before retrieval.
+- **Document agent (RAG).** Answers policy questions from company documents (English and Arabic) with numbered citations. Documents are filtered by role before retrieval.
+- **Report agent.** Ask for a report about a department (or the whole company) and it compiles one from real read-only queries: people, projects, tasks, expenses, payroll - only what the caller's role may read.
+- **Daily brief dashboard.** `GET /api/v1/dashboard` (and the لوحة اليوم panel in the demo UI) shows the day's key items at a glance: open tasks, project status, expenses per department, payroll, headcount - each with the query behind it.
 - **Role-based access control at the data level.** The finance head sees finance data, employee affairs sees only the employee directory, HR sees what HR needs. This is enforced in the database layer, not in the UI.
 - **Honest failure.** Unclear, unanswerable or unsafe requests are refused and traced. Nothing is guessed.
 

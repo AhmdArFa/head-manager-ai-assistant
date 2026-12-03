@@ -3,6 +3,7 @@ from uuid import uuid4
 
 from app.agents.data_agent import DataAgent
 from app.agents.rag_agent import RagAgent
+from app.agents.report_agent import ReportAgent
 from app.llm import OllamaClient
 from app.rbac import SQLITE_ROLES, Role
 from app.schemas import AskResponse, TraceStep
@@ -34,9 +35,14 @@ class ChiefOrchestrator:
             llm_client=llm_client,
         )
         self.rag_agent = RagAgent(docs_path=docs_path, llm=llm_client)
+        self.report_agent = ReportAgent(self.data_agent.db)
 
     def run(self, question: str, role: Role | None = None) -> AskResponse:
         role = role or SQLITE_ROLES["executive"]
+        if self.report_agent.looks_like_report_request(question):
+            report_response = self._run_report(question, role)
+            if report_response is not None:
+                return report_response
         if self.rag_agent.looks_like_policy_question(question) and self.rag_agent.best_score(question, role) > 0:
             response = self._run_documents(question, role, reason="policy question")
             if response.citations:
@@ -64,6 +70,23 @@ class ChiefOrchestrator:
             request_id=str(uuid4()), question=question, role=role.name, agent="rag_agent",
             intent="document_qa" if result.found else "unsupported", answer=result.answer,
             citations=result.citations, trace=trace,
+        )
+
+    def _run_report(self, question: str, role: Role) -> AskResponse | None:
+        result = self.report_agent.build(question, role)
+        if result is None:
+            return None  # no sector named; fall through to the normal flow
+        trace = [
+            TraceStep(step="route_question", component="chief_orchestrator", status="completed",
+                      detail=f"Routed to report_agent for role '{role.name}'."),
+            TraceStep(step="gather_data", component="report_agent", status="completed",
+                      detail=f"{len(result.sources)} read-only queries run, each scoped to role '{role.name}'."),
+        ]
+        trace += [TraceStep(**note) for note in result.notes]
+        audit_log.info("role=%s agent=report question=%r queries=%d", role.name, question, len(result.sources))
+        return AskResponse(
+            request_id=str(uuid4()), question=question, role=role.name, agent="report_agent",
+            intent="report", answer=result.answer, data=result.data, sources=result.sources, trace=trace,
         )
 
     def _run_data(self, question: str, role: Role) -> AskResponse:

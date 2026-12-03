@@ -81,6 +81,10 @@
             <span class="prompt-glyph task-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M6 5.5h10M6 10h10M6 14.5h10M3.5 5.5h.01M3.5 10h.01M3.5 14.5h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
             <span>التذاكر المفتوحة (Tickets)</span>
           </button>
+          <button class="prompt-link" data-question="اعملي تقرير عن قسم الهندسة" type="button">
+            <span class="prompt-glyph project-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="4" y="3" width="12" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 8h6M7 11h6M7 14h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
+            <span>تقرير عن قسم (Report)</span>
+          </button>
         </div>
 
         <div class="sidebar-spacer"></div>
@@ -128,6 +132,15 @@
             <div><span class="cap-check">✓</span><span>Read-only database</span></div>
             <div><span class="cap-check">✓</span><span>Evidence + execution trace</span></div>
             <span class="cap-note" id="capNote">Synthetic demo data &middot; Read-only</span>
+          </section>
+
+          <section class="dashboard-panel" id="dashboardPanel" aria-label="Daily brief">
+            <div class="dashboard-head">
+              <div><span class="section-kicker">DAILY BRIEF</span><h2>لوحة اليوم</h2></div>
+              <button class="dashboard-refresh" id="dashboardRefresh" type="button">تحديث</button>
+            </div>
+            <p class="dashboard-note" id="dashboardNote">الملخص اليومي بيتحمل من نفس البيانات التجريبية وبنفس صلاحية المفتاح المدخل.</p>
+            <div class="dashboard-grid" id="dashboardGrid"></div>
           </section>
 
           <section class="welcome-panel" id="welcomePanel">

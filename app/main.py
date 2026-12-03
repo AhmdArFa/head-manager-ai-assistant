@@ -5,11 +5,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.dashboard import build_dashboard
 from app.db import configured_database_path, initialize_database, is_mssql_configured
 from app.llm import OllamaClient
 from app.orchestrator import ChiefOrchestrator
 from app.rbac import Role, load_api_keys, load_roles
-from app.schemas import AskRequest, AskResponse, HealthResponse, WhoAmIResponse
+from app.schemas import AskRequest, AskResponse, DashboardResponse, HealthResponse, WhoAmIResponse
 
 DATA_SOURCE_LABELS = {
     "sqlite": "Synthetic demo data (SQLite)",
@@ -105,6 +106,10 @@ def create_app(
     @application.post("/api/v1/ask", response_model=AskResponse, tags=["assistant"])
     def ask(request: AskRequest, role: Role = Depends(current_role)) -> AskResponse:
         return orchestrator.run(request.question.strip(), role)
+
+    @application.get("/api/v1/dashboard", response_model=DashboardResponse, tags=["assistant"])
+    def dashboard(role: Role = Depends(current_role)) -> DashboardResponse:
+        return DashboardResponse(**build_dashboard(orchestrator.data_agent.db, role, orchestrator.backend_type))
 
     @application.get("/api/v1/whoami", response_model=WhoAmIResponse, tags=["system"])
     def whoami(role: Role = Depends(current_role)) -> WhoAmIResponse:

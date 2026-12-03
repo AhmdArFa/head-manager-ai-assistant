@@ -43,6 +43,21 @@ class AskResponse(BaseModel):
     trace: list[TraceStep] = Field(default_factory=list)
 
 
+class DashboardSection(BaseModel):
+    key: str
+    title: str
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+    note: str = ""
+    source: SourceEvidence | None = None
+
+
+class DashboardResponse(BaseModel):
+    role: str
+    generated_at: str
+    backend: str
+    sections: list[DashboardSection] = Field(default_factory=list)
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok"]
     service: str

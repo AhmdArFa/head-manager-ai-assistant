@@ -280,3 +280,46 @@ kbd { border: 1px solid var(--line); border-radius: 4px; background: var(--surfa
 }
 
 .generated-sql { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: rgba(120,120,120,.12); font-size: 12.5px; overflow-x: auto; white-space: pre-wrap; text-align: left; }
+
+/* Daily brief dashboard */
+.dashboard-panel {
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid var(--border, #d8dce2);
+  border-radius: 14px;
+  background: var(--panel-bg, #fff);
+}
+.dashboard-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.dashboard-head h2 { margin: 2px 0 0; font-size: 20px; }
+.dashboard-refresh {
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border, #d8dce2);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 13px;
+}
+.dashboard-refresh:hover { background: rgba(127, 127, 127, 0.12); }
+.dashboard-note { margin: 0 0 12px; font-size: 12.5px; opacity: 0.75; }
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.dash-card {
+  border: 1px solid var(--border, #d8dce2);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--card-bg, transparent);
+}
+.dash-card-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.dash-card-head small { opacity: 0.7; }
+.dash-list { margin: 0; padding: 0 0 0 16px; font-size: 13px; line-height: 1.7; }
+.dash-list li::marker { color: #6b7280; }
+.dash-more { list-style: none; opacity: 0.6; }

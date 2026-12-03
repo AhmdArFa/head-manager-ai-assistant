@@ -336,8 +336,55 @@ function initTheme() {
   });
 }
 
+async function loadDashboard() {
+  const grid = document.getElementById("dashboardGrid");
+  const note = document.getElementById("dashboardNote");
+  if (!grid) return;
+  try {
+    const response = await fetch("/api/v1/dashboard", { headers: { Accept: "application/json", ...apiKeyHeader() } });
+    if (!response.ok) {
+      note.textContent = response.status === 401
+        ? "ادخل مفتاح الوصول (Access key) فوق عشان تشوف الملخص اليومي بصلاحيتك."
+        : "الملخص اليومي مش متاح دلوقتي.";
+      return;
+    }
+    const body = await response.json();
+    note.textContent = `آخر تحديث: ${body.generated_at} · الصلاحية: ${body.role}`;
+    grid.replaceChildren(...body.sections.map(renderDashboardCard));
+  } catch (_error) {
+    note.textContent = "مش قادر يوصل للـ API عشان يحمّل الملخص اليومي.";
+  }
+}
+
+function renderDashboardCard(section) {
+  const card = node("article", "dash-card");
+  const head = node("div", "dash-card-head");
+  head.append(node("strong", "", section.title));
+  if (section.note) head.append(node("small", "", section.note));
+  card.append(head);
+  if (Array.isArray(section.rows) && section.rows.length) {
+    const list = node("ul", "dash-list");
+    section.rows.slice(0, 6).forEach((row) => {
+      const item = node("li");
+      item.textContent = Object.entries(row).map(([k, v]) => `${humanize(k)}: ${v}`).join(" · ");
+      list.append(item);
+    });
+    if (section.rows.length > 6) {
+      list.append(node("li", "dash-more", `+${section.rows.length - 6} أكثر`));
+    }
+    card.append(list);
+  }
+  return card;
+}
+
+const dashboardRefresh = document.getElementById("dashboardRefresh");
+if (dashboardRefresh) dashboardRefresh.addEventListener("click", loadDashboard);
+const apiKeyInput = document.getElementById("apiKeyInput");
+if (apiKeyInput) apiKeyInput.addEventListener("change", loadDashboard);
+
 initTheme();
 checkApi();
+loadDashboard();
 
 function apiKeyHeader() {
   const input = document.getElementById("apiKeyInput");
