@@ -184,7 +184,6 @@ def test_unsupported_question_never_calls_the_answer_composer(tmp_path, monkeypa
     assert body["intent"] == "unsupported"
     assert body["answer"].startswith("مش قادر أجاوب")
     assert calls == []
-=======
 def test_mssql_allowed_tables_includes_department_and_splits_compound_entries():
     from app.db import DatabaseBackend
 
