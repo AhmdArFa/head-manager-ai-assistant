@@ -139,3 +139,12 @@ def test_sector_followup_after_report_repeats_report_for_that_sector(tmp_path):
         fresh = client.post("/api/v1/ask", json={"question": "ولقسم المالية؟", "session_id": "s-fresh"},
                             headers={"X-API-Key": "k-hr"}).json()
         assert fresh["intent"] != "report"
+
+
+def test_conversation_endpoint_reads_named_session(tmp_path):
+    with client_for(tmp_path) as client:
+        client.post("/api/v1/ask", json={"question": "كم عدد الموظفين؟", "session_id": "named-1"},
+                    headers={"X-API-Key": "k-hr"})
+        conv = client.get("/api/v1/conversation", params={"session": "named-1"},
+                          headers={"X-API-Key": "k-hr"}).json()
+        assert conv["session"] == "named-1" and len(conv["turns"]) == 1

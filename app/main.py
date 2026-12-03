@@ -145,16 +145,18 @@ def create_app(
         )
 
     @application.get("/api/v1/conversation", tags=["assistant"])
-    def conversation(role: Role = Depends(current_role), x_api_key: str | None = Header(default=None)):
-        sid = session_id(None, x_api_key)
+    def conversation(session: str | None = None, role: Role = Depends(current_role),
+                     x_api_key: str | None = Header(default=None)):
+        sid = session_id(session, x_api_key)
         turns = orchestrator.memory.get_turns(sid, role.name)
         return {"session": sid, "role": role.name,
                 "turns": [{"question": t.question, "intent": t.intent, "answer": t.answer,
                            "sql": t.sql, "tables": list(t.tables)} for t in turns]}
 
     @application.delete("/api/v1/conversation", tags=["assistant"])
-    def clear_conversation(role: Role = Depends(current_role), x_api_key: str | None = Header(default=None)):
-        orchestrator.memory.clear(session_id(None, x_api_key), role.name)
+    def clear_conversation(session: str | None = None, role: Role = Depends(current_role),
+                           x_api_key: str | None = Header(default=None)):
+        orchestrator.memory.clear(session_id(session, x_api_key), role.name)
         return {"cleared": True}
 
     @application.get("/api/v1/approvals", tags=["approvals"])
