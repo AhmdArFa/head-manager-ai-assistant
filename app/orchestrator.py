@@ -1,9 +1,12 @@
 import logging
+import time
 from uuid import uuid4
 
 from app.agents.data_agent import DataAgent
 from app.agents.rag_agent import RagAgent
+from app.audit import AuditStore
 from app.llm import OllamaClient
+from app.memory import ConversationStore, ConversationTurn
 from app.rbac import SQLITE_ROLES, Role
 from app.schemas import AskResponse, TraceStep
 
@@ -25,6 +28,8 @@ class ChiefOrchestrator:
         backend_type: str = "sqlite",
         llm_client: OllamaClient | None = None,
         docs_path: str | None = None,
+        audit_store: AuditStore | None = None,
+        memory: ConversationStore | None = None,
     ):
         self.backend_type = backend_type
         self.llm_client = llm_client
@@ -34,18 +39,92 @@ class ChiefOrchestrator:
             llm_client=llm_client,
         )
         self.rag_agent = RagAgent(docs_path=docs_path, llm=llm_client)
+        self.audit_store = audit_store or AuditStore()
+        self.memory = memory or ConversationStore()
 
-    def run(self, question: str, role: Role | None = None) -> AskResponse:
+    def run(
+        self,
+        question: str,
+        role: Role | None = None,
+        session_id: str | None = None,
+    ) -> AskResponse:
+        t0 = time.monotonic()
         role = role or SQLITE_ROLES["executive"]
+        history = self.memory.format_history(session_id, role.name) if session_id else ""
+
         if self.rag_agent.looks_like_policy_question(question) and self.rag_agent.best_score(question, role) > 0:
             response = self._run_documents(question, role, reason="policy question")
             if response.citations:
-                return response
-        response = self._run_data(question, role)
+                return self._finalize(response, role, session_id, t0)
+        response = self._run_data(question, role, history=history)
         if response.intent in ("unsupported", "access_denied") and self.rag_agent.best_score(question, role) >= 2.5:
             doc_response = self._run_documents(question, role, reason="no data answer, documents match")
             if doc_response.citations:
-                return doc_response
+                return self._finalize(doc_response, role, session_id, t0)
+        return self._finalize(response, role, session_id, t0)
+
+    def _finalize(
+        self,
+        response: AskResponse,
+        role: Role,
+        session_id: str | None,
+        started_at: float,
+    ) -> AskResponse:
+        duration_ms = round((time.monotonic() - started_at) * 1000, 1)
+        source_sql = response.sources[0].sql if response.sources else None
+        rejected_sql_steps = [
+            step
+            for step in response.trace
+            if step.step == "validate_sql" and step.status == "rejected"
+        ]
+        should_review = (
+            response.intent in ("unsupported", "database_unavailable")
+            or (bool(rejected_sql_steps) and not response.sources)
+        )
+        if should_review:
+            reason = (
+                rejected_sql_steps[0].detail
+                if rejected_sql_steps
+                else f"Intent '{response.intent}' could not be answered automatically."
+            )
+            response.review_id = self.audit_store.record_review(
+                role=role.name,
+                question=response.question,
+                reason=reason,
+                generated_sql=source_sql,
+                backend_type=self.backend_type,
+            )
+
+        self.audit_store.record_event(
+            request_id=response.request_id,
+            role=role.name,
+            agent=response.agent,
+            intent=response.intent,
+            question=response.question,
+            sql=source_sql,
+            row_count=len(response.data),
+            duration_ms=duration_ms,
+            status="review" if response.review_id else "ok",
+        )
+        if session_id:
+            response.session_id = session_id
+            tables = tuple(
+                t.strip()
+                for src in response.sources
+                for t in src.table.split(",")
+                if t.strip()
+            )
+            self.memory.append(
+                session_id,
+                role.name,
+                ConversationTurn(
+                    question=response.question,
+                    intent=response.intent,
+                    answer=response.answer,
+                    sql=source_sql,
+                    tables=tables,
+                ),
+            )
         return response
 
     def _run_documents(self, question: str, role: Role, reason: str) -> AskResponse:
@@ -66,8 +145,8 @@ class ChiefOrchestrator:
             citations=result.citations, trace=trace,
         )
 
-    def _run_data(self, question: str, role: Role) -> AskResponse:
-        result = self.data_agent.answer_question(question, role)
+    def _run_data(self, question: str, role: Role, history: str = "") -> AskResponse:
+        result = self.data_agent.answer_question(question, role, history=history)
         trace = [
             TraceStep(
                 step="route_question",

@@ -15,6 +15,7 @@ from typing import Any
 from app.db import DatabaseBackend
 from app.llm import OllamaClient
 from app.rbac import Role
+from app.semantic import semantic_notes_for
 from app.sql_guard import DEFAULT_MAX_ROWS, SqlValidationError, validate_select
 
 
@@ -50,10 +51,14 @@ class SqlAgent:
         return restricted
 
     @staticmethod
-    def schema_text(schema: dict[str, list[str]]) -> str:
-        return "\n".join(f"- {table}({', '.join(cols)})" for table, cols in schema.items())
+    def schema_text(schema: dict[str, list[str]], backend_type: str = "sqlite") -> str:
+        base = "\n".join(f"- {table}({', '.join(cols)})" for table, cols in schema.items())
+        notes = semantic_notes_for(schema.keys(), backend_type)
+        if notes:
+            return f"{base}\n\nBusiness notes & joins:\n{notes}"
+        return base
 
-    def run(self, question: str, role: Role) -> SqlOutcome:
+    def run(self, question: str, role: Role, history: str = "") -> SqlOutcome:
         dialect = "sql server (T-SQL, use TOP)" if self.db.backend_type == "mssql" else "sqlite (use LIMIT)"
         try:
             schema = self.visible_schema(role)
@@ -61,7 +66,11 @@ class SqlAgent:
             return SqlOutcome("failed", reason=f"schema unavailable: {type(exc).__name__}")
         if not schema:
             return SqlOutcome("rejected", reason="this role has no readable tables")
-        schema_text = self.schema_text(schema)
+        schema_text = self.schema_text(schema, self.db.backend_type)
+        if history:
+            schema_text = (
+                f"{schema_text}\n\nRecent conversation context (for resolving follow-ups only):\n{history}"
+            )
         allowed = set(schema)
 
         sql, model = self.llm.generate_sql(question, schema_text, dialect, self.max_rows)

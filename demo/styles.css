@@ -280,3 +280,14 @@ kbd { border: 1px solid var(--line); border-radius: 4px; background: var(--surfa
 }
 
 .generated-sql { margin: 10px 0 0; padding: 10px 12px; border-radius: 8px; background: rgba(120,120,120,.12); font-size: 12.5px; overflow-x: auto; white-space: pre-wrap; text-align: left; }
+.conversation { display: grid; gap: 14px; }
+.evidence-actions { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.export-btn { border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); padding: 3px 8px; font-size: 8.5px; font-weight: 600; cursor: pointer; transition: border-color .15s, background .15s; }
+.export-btn:hover { border-color: var(--accent); background: var(--surface-hover); color: var(--accent); }
+.chart-card { margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-alt); padding: 10px 12px; display: grid; gap: 7px; }
+.chart-title { font-size: 8.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.chart-row { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; align-items: center; gap: 10px; font-size: 10px; }
+.chart-label { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chart-bar-track { height: 8px; border-radius: 999px; background: rgba(120, 120, 120, 0.16); overflow: hidden; }
+.chart-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--green)); }
+.chart-value { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 9.5px; }

@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=2, max_length=1000, description="Company question")
+    session_id: str | None = Field(default=None, max_length=128, description="Conversation session ID")
 
 
 class SourceEvidence(BaseModel):
@@ -41,11 +42,16 @@ class AskResponse(BaseModel):
     sources: list[SourceEvidence] = Field(default_factory=list)
     citations: list[Citation] = Field(default_factory=list)
     trace: list[TraceStep] = Field(default_factory=list)
+    session_id: str | None = None
+    review_id: str | None = None
 
 
 class HealthResponse(BaseModel):
     status: Literal["ok"]
     service: str
+    backend: str = "sqlite"
+    llm_enabled: bool = False
+    llm_model: str | None = None
 
 
 class WhoAmIResponse(BaseModel):
@@ -53,3 +59,35 @@ class WhoAmIResponse(BaseModel):
     description: str
     tables: list[str]
     all_access: bool
+
+
+class AuditEntry(BaseModel):
+    timestamp: str
+    request_id: str
+    role: str
+    agent: str
+    intent: str
+    question: str
+    sql: str | None = None
+    row_count: int
+    duration_ms: float
+    status: str
+
+
+class AuditListResponse(BaseModel):
+    entries: list[AuditEntry] = Field(default_factory=list)
+
+
+class ReviewEntry(BaseModel):
+    review_id: str
+    created_at: str
+    role: str
+    question: str
+    generated_sql: str | None = None
+    reason: str
+    backend_type: str
+    status: str
+
+
+class ReviewListResponse(BaseModel):
+    reviews: list[ReviewEntry] = Field(default_factory=list)

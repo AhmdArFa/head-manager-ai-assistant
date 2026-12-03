@@ -35,6 +35,7 @@ class OllamaClient:
         model: str | None = None,
         enabled: bool | None = None,
         timeout: float | None = None,
+        currency: str | None = None,
     ):
         self.base_url = (base_url or os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL)).rstrip("/")
         self.preferred_model = model or os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
@@ -44,6 +45,7 @@ class OllamaClient:
         else:
             self.enabled = enabled
         self.timeout = timeout or float(os.getenv("OLLAMA_TIMEOUT", "25.0"))
+        self.currency = (currency or os.getenv("COMPANY_CURRENCY", "")).strip() or None
 
     def resolve_model(self) -> str | None:
         """Returns the active Ollama model name if Ollama is reachable and has a model installed."""
@@ -122,6 +124,7 @@ class OllamaClient:
         intent: str,
         rows: list[dict[str, Any]],
         fallback_answer: str,
+        currency: str | None = None,
     ) -> tuple[str, str | None]:
         """
         Uses Ollama to formulate a natural Egyptian Arabic executive answer grounded strictly in `rows`.
@@ -130,6 +133,18 @@ class OllamaClient:
         model = self.resolve_model()
         if not model:
             return fallback_answer, None
+
+        effective_currency = (
+            currency
+            or getattr(self, "currency", None)
+            or os.getenv("COMPANY_CURRENCY", "").strip()
+            or None
+        )
+        currency_rule = (
+            f"\n5. عند ذكر أي مبالغ مالية، استخدم العملة الرسمية ({effective_currency}) فقط ولا تفترض أي عملة أخرى."
+            if effective_currency
+            else ""
+        )
 
         data_preview = json.dumps(rows[:15], ensure_ascii=False, default=str)
         system_prompt = (
@@ -140,6 +155,7 @@ class OllamaClient:
             "2. احتفظ بأسماء الموظفين والأقسام والمشاريع والحالات كما هي في البيانات.\n"
             "3. اجعل الرد مباشراً، واضحاً، ومختصراً (من جملة إلى 3 جمل) ومناسباً لمدير تنفيذي، وجاوب على زاوية السؤال المطروح بالضبط.\n"
             "4. إذا كان السؤال خارج نطاق البيانات المتاحة (intent = unsupported)، اعتذر بلطف باللهجة المصرية ووضح أنك تقدر تساعده في بيانات الموظفين، الأقسام، المشاريع، المهام والتذاكر، العملاء، المبيعات، والمديونيات."
+            f"{currency_rule}"
         )
 
         user_prompt = (

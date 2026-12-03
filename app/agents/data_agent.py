@@ -7,6 +7,7 @@ from app.agents.sql_agent import SqlAgent
 from app.db import DatabaseBackend
 from app.llm import OllamaClient
 from app.rbac import SQLITE_ROLES, Role
+from app.semantic import configured_currency
 
 
 @dataclass(frozen=True)
@@ -246,12 +247,19 @@ class DataAgent:
         self.db = DatabaseBackend(backend_type=backend_type, database_path=database_target)
         self.catalog = QUERY_CATALOG_MSSQL if backend_type == "mssql" else QUERY_CATALOG_SQLITE
         self.llm = llm_client
+        if self.llm is not None and getattr(self.llm, "currency", None) is None:
+            self.llm.currency = configured_currency(backend_type)
         self.sql_agent = SqlAgent(self.db, llm_client) if llm_client else None
 
-    def _open_question(self, question: str, role: Role) -> tuple[DataResult | None, list[dict[str, str]]]:
+    def _open_question(
+        self,
+        question: str,
+        role: Role,
+        history: str = "",
+    ) -> tuple[DataResult | None, list[dict[str, str]]]:
         """Try open-ended text-to-SQL. Returns (result, trace_notes); result is None to fall back."""
         notes: list[dict[str, str]] = []
-        outcome = self.sql_agent.run(question, role)
+        outcome = self.sql_agent.run(question, role, history=history)
         if outcome.status == "answered":
             fallback = f"لقيت {len(outcome.rows)} نتيجة: " + str(outcome.rows[:5])
             answer, composed_by = fallback, "template"
@@ -281,12 +289,17 @@ class DataAgent:
     def _catalog_tables(self, spec: QuerySpec) -> list[str]:
         return [t.strip() for t in spec.table.split(",") if t.strip()]
 
-    def answer_question(self, question: str, role: Role | None = None) -> DataResult:
+    def answer_question(
+        self,
+        question: str,
+        role: Role | None = None,
+        history: str = "",
+    ) -> DataResult:
         role = role or SQLITE_ROLES["executive"]
         notes: list[dict[str, str]] = []
         schema_unavailable = False
         if self.sql_agent and self.llm and self.llm.enabled:
-            result, notes = self._open_question(question, role)
+            result, notes = self._open_question(question, role, history=history)
             if result is not None:
                 return result
             schema_unavailable = any(
