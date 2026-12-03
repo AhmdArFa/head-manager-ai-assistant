@@ -11,6 +11,11 @@ from app.orchestrator import ChiefOrchestrator
 from app.rbac import Role, load_api_keys, load_roles
 from app.schemas import AskRequest, AskResponse, HealthResponse, WhoAmIResponse
 
+DATA_SOURCE_LABELS = {
+    "sqlite": "Synthetic demo data (SQLite)",
+    "mssql": "4S ERP & CRM (SQL Server)",
+}
+
 
 def create_app(
     database_path: str | Path | None = None,
@@ -89,7 +94,13 @@ def create_app(
 
     @application.get("/health", response_model=HealthResponse, tags=["system"])
     def health() -> HealthResponse:
-        return HealthResponse(status="ok", service="head-manager-ai-assistant")
+        backend = orchestrator.backend_type
+        return HealthResponse(
+            status="ok",
+            service="head-manager-ai-assistant",
+            backend=backend,
+            data_source=DATA_SOURCE_LABELS.get(backend, backend),
+        )
 
     @application.post("/api/v1/ask", response_model=AskResponse, tags=["assistant"])
     def ask(request: AskRequest, role: Role = Depends(current_role)) -> AskResponse:

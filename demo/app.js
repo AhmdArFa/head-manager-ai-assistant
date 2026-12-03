@@ -20,12 +20,47 @@ function setApiState(online) {
   apiStatus.textContent = online ? "API online" : "API unavailable";
 }
 
+// Labels must say where the answers actually come from. The API reports its
+// real backend on /health; the page defaults to the synthetic SQLite demo and
+// only shows 4S wording when the backend is a live SQL Server connection.
+const DATA_SOURCE_LABELS = {
+  sqlite: {
+    datasetTitle: "Synthetic demo data",
+    datasetSubtitle: "SQLite · read-only",
+    dataSourceLabel: "Local demo database (SQLite)",
+    capNote: "Synthetic demo data · Read-only",
+    honestyNote: "استعلامات مفحوصة على قاعدة بيانات تجريبية (SQLite) بصلاحية قراءة فقط (Read-only).",
+    composerDisclaimer: "هذا المساعد بيجاوب من بيانات تجريبية محلية (SQLite) بصلاحية قراءة فقط، ومفيش اتصال مباشر بأنظمة 4S في وضع العرض ده.",
+    assistantSource: "بيانات تجريبية محلية (SQLite) - وضع العرض التجريبي",
+  },
+  mssql: {
+    datasetTitle: "4S ERP & CRM",
+    datasetSubtitle: "SQL Server · read-only",
+    dataSourceLabel: "Connected to 4S SQL Server",
+    capNote: "4S SQL Server · Read-only",
+    honestyNote: "استعلامات مفحوصة ومباشرة على قاعدة بيانات 4S بصلاحية قراءة فقط (Read-only).",
+    composerDisclaimer: "هذا المساعد متصل مباشرة بقاعدة بيانات 4S ERP & CRM بصلاحية قراءة آمنة فقط (Read-Only).",
+    assistantSource: "بيانات مباشرة من نظام 4S ERP & CRM",
+  },
+};
+
+let currentDataSourceLabels = DATA_SOURCE_LABELS.sqlite;
+
+function applyDataSourceLabels(backend) {
+  currentDataSourceLabels = DATA_SOURCE_LABELS[backend] || DATA_SOURCE_LABELS.sqlite;
+  for (const [id, text] of Object.entries(currentDataSourceLabels)) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = text;
+  }
+}
+
 async function checkApi() {
   try {
     const response = await fetch("/health", { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("health check failed");
     const body = await response.json();
     setApiState(body.status === "ok");
+    applyDataSourceLabels(body.backend);
   } catch (_error) {
     setApiState(false);
   }
@@ -50,7 +85,7 @@ function renderAnswer(body) {
   avatar.innerHTML = '<svg viewBox="0 0 20 20" fill="none"><path d="M5 15V5l5 6 5-6v10M5 10h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="5" cy="5" r="1.5" fill="currentColor"/><circle cx="15" cy="5" r="1.5" fill="currentColor"/></svg>';
   const identityCopy = node("span");
   identityCopy.append(node("strong", "", "المساعد التنفيذي للإدارة"));
-  identityCopy.append(node("small", "", "بيانات مباشرة ومعتمدة من نظام 4S ERP & CRM"));
+  identityCopy.append(node("small", "", currentDataSourceLabels.assistantSource));
   assistant.append(avatar, identityCopy);
   header.append(assistant, node("span", "intent-badge", humanize(body.intent || "response")));
 

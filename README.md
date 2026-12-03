@@ -111,7 +111,7 @@ app/
     sql_agent.py         Open text-to-SQL with validation and one repair attempt
     data_agent.py        Text-to-SQL first, reviewed query catalog as fallback
     rag_agent.py         Role-filtered retrieval with citations
-knowledge/               Synthetic policy documents with scope headers
+knowledge/               Synthetic policy documents with scope headers (English and Arabic)
 demo/                    Static UI (shows SQL, citations, role)
 docs/                    PRD and roadmap
 tests/                   pytest suite

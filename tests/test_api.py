@@ -140,3 +140,47 @@ def test_mssql_connection_string_uses_the_configured_port(monkeypatch):
     monkeypatch.setenv("SQL_SERVER", "servers.vo.technology")
     monkeypatch.setenv("SQL_PORT", "4321")
     assert "SERVER=servers.vo.technology,4321;" in get_mssql_connection_string()
+
+
+def test_health_reports_backend_and_data_source(tmp_path):
+    with client_for(tmp_path) as client:
+        body = client.get("/health").json()
+    assert body["backend"] == "sqlite"
+    assert "synthetic" in body["data_source"].lower()
+
+
+def test_demo_page_labels_describe_synthetic_data_not_live_4s(tmp_path):
+    with client_for(tmp_path) as client:
+        html = client.get("/demo/").text
+    assert "Synthetic demo data" in html
+    assert "Live SQL Server" not in html
+    assert "4S Live Data" not in html
+    assert "Connected to 4S SQL Server" not in html
+    assert "معتمدة من نظام 4S" not in html
+
+
+def test_unsupported_question_never_calls_the_answer_composer(tmp_path, monkeypatch):
+    from app.llm import OllamaClient
+
+    calls = []
+
+    def fake_compose(self, question, intent, rows, fallback_answer):
+        calls.append(intent)
+        return "كل الموظفين بياخدوا 10,000 جنيه", "fake-model"
+
+    def fake_generate(self, question, schema_text, dialect, max_rows, previous_sql=None, error=None):
+        return None, "fake-model"
+
+    def fake_classify(self, question, department_keys):
+        return "unsupported", None, None
+
+    monkeypatch.setattr(OllamaClient, "compose_answer", fake_compose)
+    monkeypatch.setattr(OllamaClient, "generate_sql", fake_generate)
+    monkeypatch.setattr(OllamaClient, "classify_intent", fake_classify)
+
+    app = create_app(tmp_path / "no_invent.db", use_llm=True)
+    with TestClient(app) as client:
+        body = client.post("/api/v1/ask", json={"question": "What is the meaning of life?"}).json()
+    assert body["intent"] == "unsupported"
+    assert body["answer"].startswith("مش قادر أجاوب")
+    assert calls == []

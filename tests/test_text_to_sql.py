@@ -82,3 +82,44 @@ def test_without_a_model_the_catalog_still_answers(tmp_path):
     with TestClient(app) as client:
         body = client.post("/api/v1/ask", json={"question": "How many employees do we have?"}).json()
     assert body["intent"] == "employee_count"
+
+
+def test_value_format_hints_cover_stored_month_and_department_formats():
+    from app.agents.sql_agent import value_format_hints
+
+    hints = value_format_hints({
+        "payroll": ["id INTEGER", "employee_id INTEGER", "month TEXT", "base_salary REAL"],
+        "employees": ["id INTEGER", "name TEXT", "department TEXT"],
+    })
+    assert "YYYY-MM" in hints and "2026-10" in hints
+    assert "department" in hints and "Finance" in hints
+
+
+def test_schema_shown_to_the_model_includes_value_format_hints(tmp_path, fake_llm_factory):
+    from app.agents.sql_agent import SqlAgent
+    from app.db import DatabaseBackend, initialize_database
+    from app.rbac import SQLITE_ROLES
+
+    path = tmp_path / "hints.db"
+    initialize_database(path)
+    agent = SqlAgent(DatabaseBackend(database_path=path), fake_llm_factory({"headcount": "SELECT COUNT(*) AS n FROM employees"}))
+    agent.run("headcount", SQLITE_ROLES["executive"])
+    schema_seen = agent.llm.sql_requests[-1]["schema"]
+    assert "Stored value formats:" in schema_seen
+    assert "payroll.month" in schema_seen
+
+
+def test_composed_answer_with_a_number_not_in_the_data_falls_back_to_the_template(tmp_path, fake_llm_factory):
+    q = "total payroll October 2026?"
+    llm = fake_llm_factory({q: "SELECT SUM(base_salary + bonus) AS total FROM payroll WHERE month = '2026-10'"})
+    llm.compose_answer = lambda question, intent, rows, fallback: ("الإجمالي 17,650 جنيه تقريباً", "fake-model")
+    body = ask(tmp_path, llm, q)
+    assert "176500" in body["answer"]  # grounded template with the real figure, not the mangled one
+
+
+def test_composed_answer_with_numbers_from_the_data_is_kept(tmp_path, fake_llm_factory):
+    q = "total payroll October 2026?"
+    llm = fake_llm_factory({q: "SELECT SUM(base_salary + bonus) AS total FROM payroll WHERE month = '2026-10'"})
+    llm.compose_answer = lambda question, intent, rows, fallback: ("إجمالي الرواتب 176,500 جنيه", "fake-model")
+    body = ask(tmp_path, llm, q)
+    assert body["answer"] == "إجمالي الرواتب 176,500 جنيه"

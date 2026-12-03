@@ -30,15 +30,27 @@ STOPWORDS = {
 POLICY_TERMS = (
     "policy", "policies", "handbook", "procedure", "guideline", "rule", "allowed", "reimburs", "leave",
     "vacation", "probation", "notice period", "password", "approval limit",
-    "سياسة", "سياسات", "لائحة", "اجازة", "إجازة", "اجازات", "إجازات", "قواعد", "بدل", "تعويض",
+    "سياسة", "سياسات", "لائحة", "لوائح", "اجازة", "إجازة", "اجازات", "إجازات", "قواعد", "بدل", "تعويض",
+    "إجراء", "اجراء", "إجراءات", "اجراءات", "مرضية", "مرضيه", "سنوية", "سنويه", "احتساب",
+    "فترة التجربة", "فتره التجربه", "باسورد", "الباسورد", "كلمة السر", "كلمه السر", "كلمة المرور",
+    "إشعار", "اشعار", "اخطار", "إخطار", "استقالة", "سفر", "فندق", "إقامة", "اقامة", "انتقالات",
+    "استرداد", "موافقة", "اعتماد", "مسموح",
 )
 
 _TASHKEEL = re.compile(r"[\u064B-\u0652\u0640]")
 
 
-def tokenize(text: str) -> list[str]:
+def _normalize_arabic(text: str) -> str:
+    """Same character normalisation as tokenize (tashkeel, alef, ya, ta marbuta), keeping word order."""
     text = _TASHKEEL.sub("", text.casefold())
-    text = text.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ى", "ي").replace("ة", "ه")
+    return text.replace("أ", "ا").replace("إ", "ا").replace("آ", "ا").replace("ى", "ي").replace("ة", "ه")
+
+
+_NORMALIZED_POLICY_TERMS = tuple(_normalize_arabic(term) for term in POLICY_TERMS)
+
+
+def tokenize(text: str) -> list[str]:
+    text = _normalize_arabic(text)
     tokens = re.findall(r"\w+", text)
     return [t for t in tokens if t not in STOPWORDS and len(t) > 1]
 
@@ -94,7 +106,7 @@ class RagAgent:
     def _visible(self, role: Role) -> list[Chunk]:
         return [c for c in self.chunks if role.can_read_document(c.scopes)]
 
-    def search(self, question: str, role: Role, k: int = 3) -> list[tuple[float, Chunk]]:
+    def search(self, question: str, role: Role, k: int = 3) -> list[tuple[float, Chunk, int]]:
         pool = self._visible(role)
         q_terms = tokenize(question)
         if not pool or not q_terms:
@@ -105,27 +117,33 @@ class RagAgent:
         for chunk, tf in zip(pool, docs):
             length = sum(tf.values())
             score = 0.0
+            matched = 0
             for term in set(q_terms):
                 df = sum(1 for d in docs if term in d)
                 if not df or term not in tf:
                     continue
+                matched += 1
                 idf = math.log(1 + (len(docs) - df + 0.5) / (df + 0.5))
                 score += idf * tf[term] * 2.2 / (tf[term] + 1.2 * (0.25 + 0.75 * length / avg_len))
             if score > 0:
-                scored.append((score, chunk))
+                scored.append((score, chunk, matched))
         scored.sort(key=lambda x: x[0], reverse=True)
         return scored[:k]
 
     def looks_like_policy_question(self, question: str) -> bool:
-        lowered = question.casefold()
-        return any(term in lowered for term in POLICY_TERMS)
+        normalized = _normalize_arabic(question)
+        return any(term in normalized for term in _NORMALIZED_POLICY_TERMS)
 
     def best_score(self, question: str, role: Role) -> float:
         hits = self.search(question, role, k=1)
         return hits[0][0] if hits else 0.0
 
     def answer(self, question: str, role: Role) -> RagResult:
-        hits = [(s, c) for s, c in self.search(question, role) if s >= MIN_SCORE]
+        # A hit must match at least 2 distinct question terms (1 for one-term
+        # questions), not just score well: with a tiny corpus a single common
+        # word like "days" otherwise outranks nothing and cites the wrong policy.
+        min_terms = min(2, len(set(tokenize(question))))
+        hits = [(s, c) for s, c, matched in self.search(question, role) if s >= MIN_SCORE and matched >= min_terms]
         if not hits:
             return RagResult(
                 "ملقتش في مستندات الشركة المتاحة ليك إجابة على السؤال ده.",

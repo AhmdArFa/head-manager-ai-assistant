@@ -46,6 +46,8 @@ class AskResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: Literal["ok"]
     service: str
+    backend: str = "sqlite"
+    data_source: str = "Synthetic demo data (SQLite)"
 
 
 class WhoAmIResponse(BaseModel):

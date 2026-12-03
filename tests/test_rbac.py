@@ -117,3 +117,26 @@ def test_employee_affairs_cannot_read_payroll_via_open_sql(db_path, fake_llm_fac
     r = client(db_path, llm).post("/api/v1/ask", json={"question": "show salaries"}, headers={"X-API-Key": "k-aff"}).json()
     assert r["intent"] != "text_to_sql" and r["data"] == []
     assert any(t["status"] == "rejected" and "payroll" in t["detail"] for t in r["trace"])
+
+
+def test_salary_question_for_employee_affairs_is_refused_without_any_query(db_path):
+    r = client(db_path).post("/api/v1/ask", json={"question": "كام مرتبات الموظفين؟"}, headers={"X-API-Key": "k-aff"}).json()
+    assert r["intent"] == "access_denied"
+    assert r["data"] == [] and r["sources"] == []
+    assert "مرتبات" in r["answer"] or "رواتب" in r["answer"]
+    assert any(t["component"] == "rbac" and t["status"] == "rejected" for t in r["trace"])
+
+
+def test_salary_question_for_employee_affairs_is_refused_even_with_llm(db_path, fake_llm_factory):
+    llm = fake_llm_factory({"كام مرتبات الموظفين؟": "SELECT name, base_salary FROM payroll"})
+    r = client(db_path, llm).post("/api/v1/ask", json={"question": "كام مرتبات الموظفين؟"}, headers={"X-API-Key": "k-aff"}).json()
+    assert r["intent"] == "access_denied" and r["data"] == []
+    assert llm.sql_requests == []  # refused before the model was ever asked
+
+
+def test_payroll_questions_still_work_for_roles_with_access(db_path, fake_llm_factory):
+    q = "إجمالي الرواتب لأكتوبر ٢٠٢٦؟"
+    llm = fake_llm_factory({q: "SELECT SUM(base_salary + bonus) AS total FROM payroll WHERE month = '2026-10'"})
+    r = client(db_path, llm).post("/api/v1/ask", json={"question": q}, headers={"X-API-Key": "k-hr"}).json()
+    assert r["intent"] == "text_to_sql"
+    assert r["data"] == [{"total": 176500.0}]

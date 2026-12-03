@@ -86,8 +86,8 @@
         <div class="sidebar-spacer"></div>
         <div class="dataset-card">
           <span class="dataset-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><ellipse cx="10" cy="5" rx="6" ry="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M4 5v10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" stroke="currentColor" stroke-width="1.4"/></svg></span>
-          <span><strong>4S ERP &amp; CRM</strong><small>Live SQL Server · read-only</small></span>
-          <span class="dataset-dot" aria-label="Live dataset"></span>
+          <span><strong id="datasetTitle">Synthetic demo data</strong><small id="datasetSubtitle">SQLite · read-only</small></span>
+          <span class="dataset-dot" aria-label="Demo dataset"></span>
         </div>
       </aside>
 
@@ -127,13 +127,13 @@
             <div><span class="cap-check">✓</span><span>Reviewed queries</span></div>
             <div><span class="cap-check">✓</span><span>Read-only database</span></div>
             <div><span class="cap-check">✓</span><span>Evidence + execution trace</span></div>
-            <span class="cap-note">4S Live Data &middot; Read-only</span>
+            <span class="cap-note" id="capNote">Synthetic demo data &middot; Read-only</span>
           </section>
 
           <section class="welcome-panel" id="welcomePanel">
             <div class="welcome-heading">
               <div><span class="section-kicker">EXECUTIVE DASHBOARD Q&amp;A</span><h2>Head Manager Questions</h2></div>
-              <span class="live-label"><span></span> Connected to 4S SQL Server</span>
+              <span class="live-label"><span></span><span id="dataSourceLabel">Local demo database (SQLite)</span></span>
             </div>
             <div class="starter-grid">
               <button class="starter-card" data-question="إجمالي مديونيات العملاء كام؟" type="button">
@@ -169,7 +169,7 @@
                 <span class="starter-text"><strong>التذاكر المفتوحة</strong><small>ما هي التذاكر والشكاوى المفتوحة؟</small></span><span class="starter-arrow">↗</span>
               </button>
             </div>
-            <div class="honesty-note"><span class="info-mark">i</span><span>استعلامات مفحوصة ومباشرة على قاعدة بيانات 4S بصلاحية قراءة فقط (Read-only).</span></div>
+            <div class="honesty-note"><span class="info-mark">i</span><span id="honestyNote">استعلامات مفحوصة على قاعدة بيانات تجريبية (SQLite) بصلاحية قراءة فقط (Read-only).</span></div>
           </section>
 
           <section class="conversation" id="conversation" aria-live="polite" aria-relevant="additions"></section>
@@ -177,13 +177,13 @@
           <section class="composer-area" aria-label="Ask a question">
             <form class="composer" id="questionForm">
               <label class="sr-only" for="questionInput">Your question</label>
-              <textarea id="questionInput" maxlength="1000" rows="2" placeholder="اسأل عن الموظفين، الأقسام، العملاء، التذاكر، أو فرص البيع في 4S…"></textarea>
+              <textarea id="questionInput" maxlength="1000" rows="2" placeholder="اسأل عن الموظفين، الأقسام، المهام، أو سياسات الشركة…"></textarea>
               <div class="composer-footer">
                 <span class="composer-hint"><kbd>Enter</kbd> to ask <span>·</span> <kbd>Shift + Enter</kbd> for a new line</span>
                 <button class="ask-button" id="askButton" type="submit"><span>Ask assistant</span><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 9h11M9 4l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               </div>
             </form>
-            <p class="composer-disclaimer">هذا المساعد متصل مباشرة بقاعدة بيانات 4S ERP &amp; CRM بصلاحية قراءة آمنة فقط (Read-Only).</p>
+            <p class="composer-disclaimer" id="composerDisclaimer">هذا المساعد بيجاوب من بيانات تجريبية محلية (SQLite) بصلاحية قراءة فقط، ومفيش اتصال مباشر بأنظمة 4S في وضع العرض ده.</p>
           </section>
         </div>
       </main>
