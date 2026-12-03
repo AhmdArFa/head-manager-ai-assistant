@@ -131,7 +131,7 @@ class OllamaClient:
         if not model:
             return fallback_answer, None
 
-        data_preview = json.dumps(rows[:15], ensure_ascii=False)
+        data_preview = json.dumps(rows[:15], ensure_ascii=False, default=str)
         system_prompt = (
             "أنت 'المساعد التنفيذي للإدارة' (Head Manager AI Assistant).\n"
             "مهمتك الرد على سؤال المدير باللهجة المصرية الاحترافية والطبيعية (Colloquial Egyptian Arabic) بناءً فقط على البيانات المرفقة من قاعدة البيانات.\n"
