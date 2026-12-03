@@ -127,6 +127,22 @@ class ApprovalStore:
 
 
 STATUS_LABELS = {"pending": "قيد الانتظار", "approved": "مقبول", "rejected": "مرفوض"}
+ROLE_LABELS = {"hr": "الموارد البشرية", "executive": "الإدارة التنفيذية",
+               "finance": "المالية", "employee_affairs": "شؤون الموظفين"}
+
+
+def present(approval: Approval) -> dict:
+    """Display shape: role labels, never the raw access key or session id."""
+    return {
+        "id": approval.id,
+        "kind": KIND_LABELS.get(approval.kind, approval.kind),
+        "summary": approval.summary,
+        "requester": ROLE_LABELS.get(approval.requester_role, approval.requester_role),
+        "status": STATUS_LABELS.get(approval.status, approval.status),
+        "created_at": approval.created_at,
+        "decided_by": ROLE_LABELS.get(approval.decided_by or "", approval.decided_by) if approval.decided_by else None,
+        "decided_at": approval.decided_at,
+    }
 KIND_LABELS = {"leave_request": "طلب إجازة", "expense_approval": "اعتماد مصروف",
                "purchase_approval": "اعتماد شراء", "general_request": "طلب عام"}
 
@@ -157,7 +173,7 @@ class ApprovalAgent:
         line = (f"{approval.id}: {KIND_LABELS.get(approval.kind, approval.kind)} - "
                 f"{approval.summary} ({STATUS_LABELS.get(approval.status, approval.status)})")
         if approval.decided_by:
-            line += f" بواسطة {approval.decided_by}"
+            line += f" بواسطة {ROLE_LABELS.get(approval.decided_by, approval.decided_by)}"
         return line
 
     @staticmethod
@@ -186,7 +202,7 @@ class ApprovalAgent:
                 scope = "كل" if not mine_only else "طلباتك"
                 answer = f"{scope} الطلبات ({len(approvals)}):\n{listing}"
             return {"answer": answer,
-                    "data": [a.__dict__ for a in approvals],
+                    "data": [present(a) for a in approvals],
                     "intent": "approval_status", "notes": notes}
 
         kind = self._detect_kind(question)
@@ -197,4 +213,4 @@ class ApprovalAgent:
                   f"تقدر تتابع حالته بسؤالك عن 'طلباتي'.")
         notes.append({"step": "create_approval", "component": "approval_agent", "status": "completed",
                       "detail": f"Stored request {approval.id} as pending for session '{session}'."})
-        return {"answer": answer, "data": [approval.__dict__], "intent": "approval_created", "notes": notes}
+        return {"answer": answer, "data": [present(approval)], "intent": "approval_created", "notes": notes}

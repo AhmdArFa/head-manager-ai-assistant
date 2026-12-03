@@ -95,6 +95,9 @@ const FIELD_LABELS = {
   category: "الفئة", expense_date: "التاريخ", assigned_to: "مسند إلى",
   owner_department: "القسم المالك", balance: "الرصيد", emp_count: "عدد الموظفين",
   ticket_count: "عدد التذاكر", id: "الرقم", project_id: "المشروع",
+  project_count: "عدد المشاريع", employee_count: "عدد الموظفين", total_payroll: "إجمالي الرواتب",
+  requester: "مقدم الطلب", decided_by: "قرر بواسطة", created_at: "تاريخ الطلب", kind: "نوع الطلب",
+  summary: "الملخص", penalty_date: "التاريخ", salary: "المرتب",
 };
 const ROLE_LABELS = {
   executive: "الإدارة التنفيذية", hr: "الموارد البشرية",
@@ -166,7 +169,7 @@ function renderAnswer(body) {
   if (Array.isArray(body.data) && body.data.length) {
     const chart = renderChart(body.data);
     if (chart) evidence.append(chart);
-    evidence.append(renderDataTable(body.data));
+    evidence.append(renderSectionedTables(body.data));
   } else {
     evidence.append(node("p", "empty-data", source ? "لم يُرجع الاستعلام أي سجلات." : "لم يتم تشغيل استعلام في قاعدة البيانات لهذا السؤال."));
   }
@@ -262,6 +265,23 @@ function downloadCsv(rows, filename) {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+function renderSectionedTables(rows) {
+  const hasSections = rows.some((row) => row && row.section);
+  if (!hasSections) return renderDataTable(rows);
+  const container = node("div");
+  const groups = new Map();
+  rows.forEach((row) => {
+    const key = row.section || "البيانات";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(row);
+  });
+  groups.forEach((groupRows, section) => {
+    container.append(node("div", "evidence-title", section));
+    container.append(renderDataTable(groupRows.map(({ section: _s, ...rest }) => rest)));
+  });
+  return container;
 }
 
 function renderDataTable(rows) {

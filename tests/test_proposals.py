@@ -18,7 +18,7 @@ def test_approval_request_is_created_and_listed(tmp_path):
         assert body["agent"] == "approval_agent"
         assert body["intent"] == "approval_created"
         approval_id = body["data"][0]["id"]
-        assert body["data"][0]["status"] == "pending"
+        assert body["data"][0]["status"] == "قيد الانتظار"
 
         listing = client.get("/api/v1/approvals", headers={"X-API-Key": "k-aff"}).json()
         assert listing["count"] == 1 and listing["approvals"][0]["id"] == approval_id
@@ -37,12 +37,13 @@ def test_approval_decision_is_restricted_to_hr_and_executive(tmp_path):
         decided = client.post(f"/api/v1/approvals/{approval_id}/decision", json={"decision": "approved"},
                               headers={"X-API-Key": "k-hr"})
         assert decided.status_code == 200
-        assert decided.json()["status"] == "approved"
+        assert decided.json()["status"] == "مقبول"
+        assert decided.json()["decided_by"] == "الموارد البشرية"
 
         # a decided request cannot be re-decided into a different state
         again = client.post(f"/api/v1/approvals/{approval_id}/decision", json={"decision": "rejected"},
                             headers={"X-API-Key": "k-hr"})
-        assert again.json()["status"] == "approved"
+        assert again.json()["status"] == "مقبول"
 
 
 def test_approval_status_query_lists_only_own_requests_for_non_managers(tmp_path):

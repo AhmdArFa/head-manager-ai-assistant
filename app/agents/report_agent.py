@@ -46,6 +46,15 @@ class ReportResult:
     found: bool = True
 
 
+SECTION_LABELS = {
+    "report_employees": "الموظفين",
+    "report_projects": "المشاريع",
+    "report_tasks": "المهام",
+    "report_expenses": "المصروفات",
+    "report_payroll": "الرواتب",
+}
+
+
 class ReportAgent:
     def __init__(self, db: DatabaseBackend):
         self.db = db
@@ -111,7 +120,8 @@ class ReportAgent:
 
     def _record(self, sources: list, data: list, query_id: str, table: str, rows: list[dict[str, Any]], sql: str) -> None:
         sources.append({"table": table, "query_id": query_id, "row_count": len(rows), "sql": sql})
-        data.extend(rows)
+        section = SECTION_LABELS.get(query_id, query_id)
+        data.extend({**row, "section": section} for row in rows)
 
     def _employees_section(self, department, role, lines, data, sources, notes) -> None:
         if not role.can_read_table("employees"):

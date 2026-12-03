@@ -47,7 +47,7 @@ def _to_csv(report) -> bytes:
         columns: list[str] = []
         for row in report.data:
             for key in row:
-                if key not in columns:
+                if key != "section" and key not in columns:
                     columns.append(key)
         writer.writerow(columns)
         for row in report.data:
@@ -72,7 +72,7 @@ def _to_xlsx(report) -> bytes:
         columns: list[str] = []
         for row in report.data:
             for key in row:
-                if key not in columns:
+                if key != "section" and key not in columns:
                     columns.append(key)
         sheet_data.append(columns)
         for row in report.data:

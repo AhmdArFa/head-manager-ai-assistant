@@ -12,6 +12,7 @@ from app.dashboard import build_dashboard
 from app.exporters import ExportUnavailable, export_report
 from app.db import configured_database_path, initialize_database, is_mssql_configured
 from app.llm import OllamaClient
+from app.agents.approval_agent import present as present_approval
 from app.orchestrator import ChiefOrchestrator
 from app.rbac import Role, load_api_keys, load_roles
 from app.schemas import (
@@ -164,7 +165,7 @@ def create_app(
                        x_api_key: str | None = Header(default=None)):
         requester = None if role.name in ("hr", "executive") else session_id(None, x_api_key)
         approvals = orchestrator.approval_agent.store.list(requester=requester, status=status)
-        return {"count": len(approvals), "approvals": [a.__dict__ for a in approvals]}
+        return {"count": len(approvals), "approvals": [present_approval(a) for a in approvals]}
 
     class ApprovalDecision(BaseModel):
         decision: Literal["approved", "rejected"]
@@ -174,10 +175,10 @@ def create_app(
                         x_api_key: str | None = Header(default=None)):
         if role.name not in ("hr", "executive"):
             raise HTTPException(status_code=403, detail="Only hr or executive roles decide approvals")
-        approval = orchestrator.approval_agent.store.decide(approval_id, body.decision, session_id(None, x_api_key))
+        approval = orchestrator.approval_agent.store.decide(approval_id, body.decision, role.name)
         if approval is None:
             raise HTTPException(status_code=404, detail="Approval request not found")
-        return approval.__dict__
+        return present_approval(approval)
 
     @application.get("/api/v1/alerts", tags=["alerts"])
     def alerts(role: Role = Depends(current_role), x_api_key: str | None = Header(default=None)):
