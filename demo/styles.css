@@ -169,7 +169,7 @@ h1 { margin: 13px 0 9px; color: var(--ink-heading); font-size: clamp(30px, 3.1vw
 .assistant-id small { display: block; margin-top: 3px; color: var(--muted); font-size: 8.5px; }
 .intent-badge { border: 1px solid var(--line); border-radius: 20px; background: var(--surface-alt); padding: 5px 8px; color: var(--muted); font-size: 8px; }
 .answer-body { padding: 16px 17px 17px; }
-.answer-copy { margin: 0; color: var(--ink); font-size: 12.5px; line-height: 1.7; }
+.answer-copy { margin: 0; color: var(--ink); font-size: 12.5px; line-height: 1.7; white-space: pre-wrap; }
 .response-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 11px; color: var(--muted-subtle); font-size: 8.5px; }
 .meta-separator { color: var(--line); }
 .evidence-section { margin-top: 15px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
@@ -335,3 +335,6 @@ kbd { border: 1px solid var(--line); border-radius: 4px; background: var(--surfa
 .chart-bar-track { height: 8px; border-radius: 999px; background: rgba(120, 120, 120, 0.16); overflow: hidden; }
 .chart-bar-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--green)); }
 .chart-value { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 600; font-size: 9.5px; }
+
+/* Keep the sticky composer from covering lower content on short screens */
+.page-content { padding-bottom: 96px; }

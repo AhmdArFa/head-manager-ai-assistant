@@ -126,3 +126,13 @@ tests/                   pytest suite
 - The demo key map is for development. Use a real identity provider before exposing it.
 
 See [docs/roadmap.md](docs/roadmap.md) for what is next.
+
+
+## New capabilities
+
+- **Approval workflow agent**: employees file requests in plain Arabic ("عايز أقدم طلب إجازة 3 أيام"). Requests are stored and stay pending until an hr/executive key decides them: `GET /api/v1/approvals`, `POST /api/v1/approvals/{id}/decision` (`{"decision": "approved"|"rejected"}`).
+- **Alerts & subscriptions**: threshold rules over role-scoped read-only queries (large expenses, many open tasks, stalled projects). `GET /api/v1/alerts` lists triggered rules; `POST /api/v1/alerts/subscriptions` (`{"rule_id", "subscribed"}`) subscribes a session.
+- **Report export**: `POST /api/v1/reports/export` (`{"question": "تقرير قسم الهندسة", "format": "csv|xlsx|pdf"}`) downloads the role-scoped report. CSV always works; xlsx needs openpyxl; PDF needs reportlab + arabic-reshaper + python-bidi.
+- **Conversation memory**: each API key (or `session_id` in the ask body) has its own short history; follow-up questions resolve against earlier turns. `GET/DELETE /api/v1/conversation`.
+- **Daily dashboard**: `GET /api/v1/dashboard` powers the "لوحة اليوم" panel in the demo UI, role-scoped and deterministic.
+- **Audit & review logs** (executive only): `GET /api/v1/audit`, `GET /api/v1/reviews`.

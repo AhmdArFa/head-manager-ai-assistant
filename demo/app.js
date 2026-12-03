@@ -89,8 +89,26 @@ async function checkApi() {
   }
 }
 
+const FIELD_LABELS = {
+  name: "الاسم", department: "القسم", title: "المسمى الوظيفي", status: "الحالة",
+  count: "العدد", total: "الإجمالي", month: "الشهر", amount: "المبلغ",
+  category: "الفئة", expense_date: "التاريخ", assigned_to: "مسند إلى",
+  owner_department: "القسم المالك", balance: "الرصيد", emp_count: "عدد الموظفين",
+  ticket_count: "عدد التذاكر", id: "الرقم", project_id: "المشروع",
+};
+const ROLE_LABELS = {
+  executive: "الإدارة التنفيذية", hr: "الموارد البشرية",
+  finance: "المالية", employee_affairs: "شؤون الموظفين",
+};
+
 function humanize(value) {
-  return String(value).replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const key = String(value);
+  return FIELD_LABELS[key] || key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function formatGeneratedAt(iso) {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
 }
 
 function renderQuestion(question) {
@@ -459,7 +477,7 @@ async function loadDashboard() {
       return;
     }
     const body = await response.json();
-    note.textContent = `آخر تحديث: ${body.generated_at} · الصلاحية: ${body.role}`;
+    note.textContent = `آخر تحديث: ${formatGeneratedAt(body.generated_at)} · الصلاحية: ${ROLE_LABELS[body.role] || body.role}`;
     grid.replaceChildren(...body.sections.map(renderDashboardCard));
   } catch (_error) {
     note.textContent = "مش قادر يوصل للـ API عشان يحمّل الملخص اليومي.";
