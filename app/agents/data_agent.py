@@ -80,7 +80,7 @@ QUERY_CATALOG_MSSQL = {
     ),
     "employee_directory": QuerySpec(
         "employee_directory",
-        "Employee",
+        "Employee, Department",
         "SELECT TOP 100 e.EmployeeCode AS id, COALESCE(NULLIF(e.EmployeeName2, ''), e.EmployeeName1) AS name, "
         "d.DepartmentName2 AS department, COALESCE(e.EmployeeNumber, '') AS title "
         "FROM Employee e JOIN Department d ON e.WorkDepartmentCode = d.DepartmentCode "
@@ -88,7 +88,7 @@ QUERY_CATALOG_MSSQL = {
     ),
     "department_employees": QuerySpec(
         "department_employees",
-        "Employee",
+        "Employee, Department",
         "SELECT TOP 100 e.EmployeeCode AS id, COALESCE(NULLIF(e.EmployeeName2, ''), e.EmployeeName1) AS name, "
         "d.DepartmentName2 AS department, COALESCE(e.EmployeeNumber, '') AS title "
         "FROM Employee e JOIN Department d ON e.WorkDepartmentCode = d.DepartmentCode "
@@ -124,27 +124,27 @@ QUERY_CATALOG_MSSQL = {
     ),
     "top_debtors": QuerySpec(
         "top_debtors",
-        "CustomerBalance",
+        "CustomerBalance, Customer",
         "SELECT TOP 5 c.CustomerCode AS id, COALESCE(NULLIF(c.CustomerName2, ''), c.CustomerName1) AS name, cb.CurrentBalance AS balance "
         "FROM CustomerBalance cb JOIN Customer c ON cb.CustomerCode = c.CustomerCode WHERE cb.CurrentBalance > 0 ORDER BY cb.CurrentBalance DESC",
     ),
     "department_distribution": QuerySpec(
         "department_distribution",
-        "Employee",
+        "Employee, Department",
         "SELECT d.DepartmentName2 AS department, COUNT(*) AS emp_count "
         "FROM Employee e JOIN Department d ON e.WorkDepartmentCode = d.DepartmentCode "
         "WHERE e.EmployeeStatus = 'A' GROUP BY d.DepartmentName2 ORDER BY emp_count DESC",
     ),
     "employee_penalties": QuerySpec(
         "employee_penalties",
-        "HR_Employee_CR_Penalties",
+        "HR_Employee_CR_Penalties, Employee",
         "SELECT TOP 5 p.EmployeePenaltyCode AS id, COALESCE(NULLIF(e.EmployeeName2, ''), e.EmployeeName1) AS name, "
         "CONVERT(VARCHAR(10), p.PenaltyDate, 120) AS penalty_date, p.PenaltyAmount AS amount, p.BasicSalary AS salary "
         "FROM HR_Employee_CR_Penalties p JOIN Employee e ON p.EmployeeCode = e.EmployeeCode ORDER BY p.PenaltyDate DESC",
     ),
     "tickets_by_department": QuerySpec(
         "tickets_by_department",
-        "ITR_CRM_Tickets",
+        "ITR_CRM_Tickets, Department",
         "SELECT COALESCE(d.DepartmentName2, 'عام') AS department, COUNT(*) AS ticket_count "
         "FROM ITR_CRM_Tickets t LEFT JOIN Department d ON TRY_CAST(t.DepartmentID AS INT) = d.DepartmentCode "
         "GROUP BY t.DepartmentID, d.DepartmentName2 ORDER BY ticket_count DESC",
@@ -323,13 +323,48 @@ class DataAgent:
         if denied is not None:
             return denied
         notes: list[dict[str, str]] = []
+        schema_unavailable = False
         if self.sql_agent and self.llm and self.llm.enabled:
             result, notes = self._open_question(question, role)
             if result is not None:
                 return result
+            schema_unavailable = any(
+                "schema unavailable" in note.get("detail", "") for note in notes
+            )
         result = self._answer_from_catalog(question, role)
+        if schema_unavailable and result.intent == "unsupported":
+            return self._database_unavailable_result(
+                routed_by=result.routed_by,
+                detail="Database unreachable while loading schema for open question.",
+                prior_notes=notes,
+            )
         result.notes = notes + result.notes
         return result
+
+    @staticmethod
+    def _database_unavailable_result(
+        routed_by: str,
+        detail: str,
+        prior_notes: list[dict[str, str]] | None = None,
+    ) -> DataResult:
+        notes = list(prior_notes or [])
+        notes.append(
+            {
+                "step": "connect_database",
+                "component": "database",
+                "status": "rejected",
+                "detail": detail,
+            }
+        )
+        return DataResult(
+            intent="database_unavailable",
+            answer="تعذر الاتصال بقاعدة بيانات 4S SQL Server حالياً (انتهى وقت الاتصال أو انقطع الاتصال مؤقتاً). جرّب تاني بعد شوية.",
+            data=[],
+            source=None,
+            routed_by=routed_by,
+            composed_by="template",
+            notes=notes,
+        )
 
     def _answer_from_catalog(self, question: str, role: Role) -> DataResult:
         intent, dept_info = self._route(question)
@@ -402,6 +437,13 @@ class DataAgent:
                         "detail": f"Role '{role.name}' blocked at the data layer: {exc}"}],
                 denied=True,
             )
+        except Exception as exc:
+            if type(exc).__module__.startswith("pyodbc") or isinstance(exc, ConnectionError):
+                return self._database_unavailable_result(
+                    routed_by=routed_by,
+                    detail=f"SQL Server connection/query failed: {type(exc).__name__}: {exc}",
+                )
+            raise
 
         if self.backend_type == "mssql":
             fallback_answer = self._format_answer_mssql(intent, data, display_param)

@@ -184,3 +184,99 @@ def test_unsupported_question_never_calls_the_answer_composer(tmp_path, monkeypa
     assert body["intent"] == "unsupported"
     assert body["answer"].startswith("مش قادر أجاوب")
     assert calls == []
+=======
+def test_mssql_allowed_tables_includes_department_and_splits_compound_entries():
+    from app.db import DatabaseBackend
+
+    tables = DatabaseBackend(backend_type="mssql").allowed_tables()
+    assert "Department" in tables
+    assert "Employee" in tables
+    assert "ITR_CRM_Tickets" in tables
+    assert all("," not in tbl for tbl in tables)
+
+
+def test_mssql_describe_schema_batches_and_caches(monkeypatch):
+    import app.db as db_mod
+
+    connect_calls = 0
+    executed: list[tuple[str, tuple]] = []
+
+    class FakeCursor:
+        description = [("TABLE_NAME",), ("COLUMN_NAME",), ("DATA_TYPE",)]
+
+        def execute(self, sql, params=()):
+            executed.append((sql, tuple(params)))
+
+        def fetchall(self):
+            return [
+                ("Employee", "EmployeeCode", "int"),
+                ("Employee", "EmployeeName1", "nvarchar"),
+                ("Department", "DepartmentCode", "int"),
+                ("Department", "DepartmentName2", "nvarchar"),
+            ]
+
+    class FakeConn:
+        def cursor(self):
+            return FakeCursor()
+
+        def close(self):
+            pass
+
+    def fake_connect():
+        nonlocal connect_calls
+        connect_calls += 1
+        return FakeConn()
+
+    monkeypatch.setattr(db_mod, "connect_mssql_read_only", fake_connect)
+    backend = db_mod.DatabaseBackend(backend_type="mssql")
+
+    first = backend.describe_schema(["Employee", "Department"])
+    second = backend.describe_schema(["Department", "Employee"])
+
+    assert connect_calls == 1
+    assert len(executed) == 1
+    assert "IN (?, ?)" in executed[0][0]
+    assert first["Employee"] == ["EmployeeCode int", "EmployeeName1 nvarchar"]
+    assert first["Department"] == ["DepartmentCode int", "DepartmentName2 nvarchar"]
+    assert second == first
+
+
+def test_mssql_connection_string_uses_retry_and_no_invalid_timeout(monkeypatch):
+    from app.db import get_mssql_connection_string
+
+    monkeypatch.setenv("SQL_SERVER", "servers.vo.technology")
+    monkeypatch.setenv("SQL_PORT", "1433")
+    conn_str = get_mssql_connection_string()
+    assert "ConnectRetryCount=3;" in conn_str
+    assert "ConnectRetryInterval=2;" in conn_str
+    assert "Connection Timeout=" not in conn_str
+
+
+def test_mssql_operational_error_returns_graceful_response_not_500(tmp_path, monkeypatch):
+    class FakePyodbcError(Exception):
+        pass
+
+    FakePyodbcError.__module__ = "pyodbc"
+
+    app = create_app(tmp_path / "test_mssql_err.db", use_llm=False)
+
+    def raise_mssql_timeout(*args, **kwargs):
+        raise FakePyodbcError("('08001', 'TCP Provider: The wait operation timed out.')")
+
+    # Patch execute_scoped on the live DataAgent backend inside the app closure via DataAgent
+    from app.db import DatabaseBackend
+
+    monkeypatch.setattr(DatabaseBackend, "execute_scoped", raise_mssql_timeout)
+
+    with TestClient(app) as client:
+        response = client.post("/api/v1/ask", json={"question": "توزيع الشكاوى والتذاكر على الأقسام"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["intent"] == "database_unavailable"
+    assert body["data"] == []
+    assert body["sources"] == []
+    assert any(
+        step["step"] == "connect_database" and step["status"] == "rejected"
+        for step in body["trace"]
+    )
