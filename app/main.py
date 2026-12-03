@@ -1,14 +1,18 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from pydantic import BaseModel, Field
+from typing import Literal
+
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.dashboard import build_dashboard
 from app.db import configured_database_path, initialize_database, is_mssql_configured
 from app.llm import OllamaClient
 from app.orchestrator import ChiefOrchestrator
+from app.exporters import ExportUnavailable, export_report
 from app.rbac import Role, load_api_keys, load_roles
 from app.schemas import AskRequest, AskResponse, DashboardResponse, HealthResponse, WhoAmIResponse
 
@@ -41,6 +45,7 @@ def create_app(
             backend_type="sqlite",
             llm_client=llm_client,
             docs_path=str(docs_path) if docs_path else None,
+            approvals_path=str(Path(db_path).with_name("approvals.db")),
         )
     elif is_mssql_configured():
         orchestrator = ChiefOrchestrator(
@@ -103,9 +108,77 @@ def create_app(
             data_source=DATA_SOURCE_LABELS.get(backend, backend),
         )
 
+    def session_id(x_api_key: str | None) -> str:
+        return x_api_key or "open-executive"
+
     @application.post("/api/v1/ask", response_model=AskResponse, tags=["assistant"])
-    def ask(request: AskRequest, role: Role = Depends(current_role)) -> AskResponse:
-        return orchestrator.run(request.question.strip(), role)
+    def ask(request: AskRequest, role: Role = Depends(current_role),
+            x_api_key: str | None = Header(default=None)) -> AskResponse:
+        return orchestrator.run(request.question.strip(), role, session=session_id(x_api_key))
+
+    @application.get("/api/v1/conversation", tags=["assistant"])
+    def conversation(role: Role = Depends(current_role), x_api_key: str | None = Header(default=None)):
+        return {"session": session_id(x_api_key), "role": role.name,
+                "turns": orchestrator.memory.turns(session_id(x_api_key))}
+
+    @application.delete("/api/v1/conversation", tags=["assistant"])
+    def clear_conversation(role: Role = Depends(current_role), x_api_key: str | None = Header(default=None)):
+        orchestrator.memory.clear(session_id(x_api_key))
+        return {"cleared": True}
+
+    @application.get("/api/v1/approvals", tags=["approvals"])
+    def list_approvals(status: str | None = None, role: Role = Depends(current_role),
+                       x_api_key: str | None = Header(default=None)):
+        requester = None if role.name in ("hr", "executive") else session_id(x_api_key)
+        approvals = orchestrator.approval_agent.store.list(requester=requester, status=status)
+        return {"count": len(approvals), "approvals": [a.__dict__ for a in approvals]}
+
+    class ApprovalDecision(BaseModel):
+        decision: Literal["approved", "rejected"]
+
+    @application.post("/api/v1/approvals/{approval_id}/decision", tags=["approvals"])
+    def decide_approval(approval_id: str, body: ApprovalDecision, role: Role = Depends(current_role),
+                        x_api_key: str | None = Header(default=None)):
+        if role.name not in ("hr", "executive"):
+            raise HTTPException(status_code=403, detail="Only hr or executive roles decide approvals")
+        approval = orchestrator.approval_agent.store.decide(approval_id, body.decision, session_id(x_api_key))
+        if approval is None:
+            raise HTTPException(status_code=404, detail="Approval request not found")
+        return approval.__dict__
+
+    @application.get("/api/v1/alerts", tags=["alerts"])
+    def alerts(role: Role = Depends(current_role), x_api_key: str | None = Header(default=None)):
+        fired = orchestrator.alerts.evaluate(role, session_id(x_api_key))
+        return {"count": len(fired), "alerts": [a.__dict__ for a in fired],
+                "subscriptions": orchestrator.alerts.subscriptions(session_id(x_api_key)),
+                "available_rules": orchestrator.alerts.catalog()}
+
+    class SubscriptionUpdate(BaseModel):
+        rule_id: str
+        subscribed: bool = True
+
+    @application.post("/api/v1/alerts/subscriptions", tags=["alerts"])
+    def update_subscription(body: SubscriptionUpdate, role: Role = Depends(current_role),
+                            x_api_key: str | None = Header(default=None)):
+        if not orchestrator.alerts.subscribe(session_id(x_api_key), body.rule_id, body.subscribed):
+            raise HTTPException(status_code=404, detail=f"Unknown alert rule: {body.rule_id}")
+        return {"subscriptions": orchestrator.alerts.subscriptions(session_id(x_api_key))}
+
+    class ExportRequest(BaseModel):
+        question: str = Field(min_length=2, max_length=1000)
+        format: Literal["csv", "xlsx", "pdf"] = "xlsx"
+
+    @application.post("/api/v1/reports/export", tags=["assistant"])
+    def export(body: ExportRequest, role: Role = Depends(current_role)):
+        report = orchestrator.report_agent.build(body.question.strip(), role)
+        if report is None or not report.found:
+            raise HTTPException(status_code=400, detail="Name a department or ask for a company-wide report")
+        try:
+            content, media_type, filename = export_report(report, body.format)
+        except ExportUnavailable as exc:
+            raise HTTPException(status_code=501, detail=str(exc)) from exc
+        return Response(content=content, media_type=media_type,
+                        headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
     @application.get("/api/v1/dashboard", response_model=DashboardResponse, tags=["assistant"])
     def dashboard(role: Role = Depends(current_role)) -> DashboardResponse:

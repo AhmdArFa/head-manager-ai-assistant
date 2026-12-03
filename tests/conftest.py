@@ -14,7 +14,7 @@ class FakeLLM(OllamaClient):
     def resolve_model(self):
         return "fake-model"
 
-    def generate_sql(self, question, schema_text, dialect, max_rows, previous_sql=None, error=None):
+    def generate_sql(self, question, schema_text, dialect, max_rows, previous_sql=None, error=None, context=None):
         self.sql_requests.append({"question": question, "schema": schema_text, "error": error})
         value = self.sql_by_question.get(question)
         if isinstance(value, list):  # first answer, then repair answer

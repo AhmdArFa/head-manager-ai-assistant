@@ -249,10 +249,10 @@ class DataAgent:
         self.llm = llm_client
         self.sql_agent = SqlAgent(self.db, llm_client) if llm_client else None
 
-    def _open_question(self, question: str, role: Role) -> tuple[DataResult | None, list[dict[str, str]]]:
+    def _open_question(self, question: str, role: Role, context: str | None = None) -> tuple[DataResult | None, list[dict[str, str]]]:
         """Try open-ended text-to-SQL. Returns (result, trace_notes); result is None to fall back."""
         notes: list[dict[str, str]] = []
-        outcome = self.sql_agent.run(question, role)
+        outcome = self.sql_agent.run(question, role, context=context)
         if outcome.status == "answered":
             if len(outcome.rows) == 1 and len(outcome.rows[0]) == 1:
                 fallback = f"النتيجة: {next(iter(outcome.rows[0].values()))}"
@@ -317,7 +317,7 @@ class DataAgent:
             denied=True,
         )
 
-    def answer_question(self, question: str, role: Role | None = None) -> DataResult:
+    def answer_question(self, question: str, role: Role | None = None, context: str | None = None) -> DataResult:
         role = role or SQLITE_ROLES["executive"]
         denied = self._payroll_denied(question, role)
         if denied is not None:
@@ -325,7 +325,7 @@ class DataAgent:
         notes: list[dict[str, str]] = []
         schema_unavailable = False
         if self.sql_agent and self.llm and self.llm.enabled:
-            result, notes = self._open_question(question, role)
+            result, notes = self._open_question(question, role, context=context)
             if result is not None:
                 return result
             schema_unavailable = any(

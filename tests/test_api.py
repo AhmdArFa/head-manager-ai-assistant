@@ -168,7 +168,7 @@ def test_unsupported_question_never_calls_the_answer_composer(tmp_path, monkeypa
         calls.append(intent)
         return "كل الموظفين بياخدوا 10,000 جنيه", "fake-model"
 
-    def fake_generate(self, question, schema_text, dialect, max_rows, previous_sql=None, error=None):
+    def fake_generate(self, question, schema_text, dialect, max_rows, previous_sql=None, error=None, context=None):
         return None, "fake-model"
 
     def fake_classify(self, question, department_keys):

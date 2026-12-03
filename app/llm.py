@@ -228,6 +228,7 @@ def _generate_sql(
     max_rows: int,
     previous_sql: str | None = None,
     error: str | None = None,
+    context: str | None = None,
 ) -> tuple[str | None, str | None]:
     """Ask the local model for a SELECT statement. Returns (sql_or_None, model_used).
 
@@ -237,6 +238,9 @@ def _generate_sql(
     if not model:
         return None, None
     user = question
+    if context:
+        user = (f"Earlier in this conversation, a related question was answered with this SQL:\n{context}\n\n"
+                f"Current question (a follow-up may refer to the earlier query): {question}")
     if previous_sql and error:
         user = f"{question}\n\nYour previous SQL failed.\nSQL: {previous_sql}\nError: {error}\nReturn a corrected statement."
     try:

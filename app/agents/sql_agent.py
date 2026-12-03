@@ -87,7 +87,7 @@ class SqlAgent:
     def schema_text(schema: dict[str, list[str]]) -> str:
         return "\n".join(f"- {table}({', '.join(cols)})" for table, cols in schema.items())
 
-    def run(self, question: str, role: Role) -> SqlOutcome:
+    def run(self, question: str, role: Role, context: str | None = None) -> SqlOutcome:
         dialect = "sql server (T-SQL, use TOP)" if self.db.backend_type == "mssql" else "sqlite (use LIMIT)"
         try:
             schema = self.visible_schema(role)
@@ -98,7 +98,7 @@ class SqlAgent:
         schema_text = self.schema_text(schema) + "\n\nStored value formats:\n" + value_format_hints(schema)
         allowed = set(schema)
 
-        sql, model = self.llm.generate_sql(question, schema_text, dialect, self.max_rows)
+        sql, model = self.llm.generate_sql(question, schema_text, dialect, self.max_rows, context=context)
         if model is None:
             return SqlOutcome("unavailable", reason="no local model is reachable")
         if sql is None:

@@ -1,10 +1,13 @@
 import logging
 from uuid import uuid4
 
+from app.agents.approval_agent import ApprovalAgent, ApprovalStore
 from app.agents.data_agent import DataAgent
 from app.agents.rag_agent import RagAgent
 from app.agents.report_agent import ReportAgent
+from app.alerts import AlertManager
 from app.llm import OllamaClient
+from app.memory import ConversationMemory
 from app.rbac import SQLITE_ROLES, Role
 from app.schemas import AskResponse, TraceStep
 
@@ -26,6 +29,7 @@ class ChiefOrchestrator:
         backend_type: str = "sqlite",
         llm_client: OllamaClient | None = None,
         docs_path: str | None = None,
+        approvals_path: str | None = None,
     ):
         self.backend_type = backend_type
         self.llm_client = llm_client
@@ -36,23 +40,53 @@ class ChiefOrchestrator:
         )
         self.rag_agent = RagAgent(docs_path=docs_path, llm=llm_client)
         self.report_agent = ReportAgent(self.data_agent.db)
+        self.memory = ConversationMemory()
+        self.alerts = AlertManager(self.data_agent.db)
+        self.approval_agent = ApprovalAgent(ApprovalStore(approvals_path or "data/approvals.db"))
 
-    def run(self, question: str, role: Role | None = None) -> AskResponse:
+    def run(self, question: str, role: Role | None = None, session: str = "default") -> AskResponse:
         role = role or SQLITE_ROLES["executive"]
+        if self.approval_agent.looks_like_approval(question):
+            response = self._run_approval(question, role, session)
+            self._remember(session, question, response)
+            return response
         if self.report_agent.looks_like_report_request(question):
             report_response = self._run_report(question, role)
             if report_response is not None:
+                self._remember(session, question, report_response)
                 return report_response
         if self.rag_agent.looks_like_policy_question(question) and self.rag_agent.best_score(question, role) > 0:
             response = self._run_documents(question, role, reason="policy question")
             if response.citations:
+                self._remember(session, question, response)
                 return response
-        response = self._run_data(question, role)
+        response = self._run_data(question, role, context_sql=self.memory.last_sql(session))
         if response.intent in ("unsupported", "access_denied") and self.rag_agent.best_score(question, role) >= 2.5:
             doc_response = self._run_documents(question, role, reason="no data answer, documents match")
             if doc_response.citations:
+                self._remember(session, question, doc_response)
                 return doc_response
+        self._remember(session, question, response)
         return response
+
+    def _remember(self, session: str, question: str, response: AskResponse) -> None:
+        sql = next((src.sql for src in response.sources if src.sql), None)
+        self.memory.record(session, question, response.intent, response.answer, sql)
+
+    def _run_approval(self, question: str, role: Role, session: str) -> AskResponse:
+        result = self.approval_agent.handle(question, role, session)
+        trace = [
+            TraceStep(step="route_question", component="chief_orchestrator", status="completed",
+                      detail="Routed to approval_agent: the question is an approval workflow request."),
+            TraceStep(step=result["notes"][-1]["step"], component="approval_agent", status="completed",
+                      detail=result["notes"][-1]["detail"]),
+        ]
+        audit_log.info("approval intent=%s role=%s", result["intent"], role.name)
+        return AskResponse(
+            request_id=str(uuid4()), question=question, role=role.name,
+            agent="approval_agent", intent=result["intent"], answer=result["answer"],
+            data=result["data"], trace=trace,
+        )
 
     def _run_documents(self, question: str, role: Role, reason: str) -> AskResponse:
         result = self.rag_agent.answer(question, role)
@@ -89,8 +123,8 @@ class ChiefOrchestrator:
             intent="report", answer=result.answer, data=result.data, sources=result.sources, trace=trace,
         )
 
-    def _run_data(self, question: str, role: Role) -> AskResponse:
-        result = self.data_agent.answer_question(question, role)
+    def _run_data(self, question: str, role: Role, context_sql: str | None = None) -> AskResponse:
+        result = self.data_agent.answer_question(question, role, context=context_sql)
         trace = [
             TraceStep(
                 step="route_question",
