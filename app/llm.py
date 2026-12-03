@@ -1,36 +1,8 @@
 import json
 import os
-import re
 from typing import Any
 
 import httpx
-
-_ARABIC_INDIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
-
-
-def numbers_in_text(text: str) -> set[float]:
-    text = text.translate(_ARABIC_INDIC_DIGITS).replace(",", "")
-    out: set[float] = set()
-    for match in re.findall(r"\d+(?:\.\d+)?", text):
-        try:
-            out.add(float(match))
-        except ValueError:
-            pass
-    return out
-
-
-def numbers_in_rows(rows: list[dict[str, Any]]) -> set[float]:
-    """Numbers a composed answer may mention: every value in the rows, plus the row count."""
-    numbers: set[float] = {float(len(rows))}
-    for row in rows[:15]:
-        for value in row.values():
-            if isinstance(value, bool):
-                continue
-            if isinstance(value, (int, float)):
-                numbers.add(float(value))
-            elif isinstance(value, str):
-                numbers |= numbers_in_text(value)
-    return numbers
 
 DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 DEFAULT_OLLAMA_MODEL = "qwen2.5:3b"
@@ -63,6 +35,7 @@ class OllamaClient:
         model: str | None = None,
         enabled: bool | None = None,
         timeout: float | None = None,
+        currency: str | None = None,
     ):
         self.base_url = (base_url or os.getenv("OLLAMA_BASE_URL", DEFAULT_OLLAMA_BASE_URL)).rstrip("/")
         self.preferred_model = model or os.getenv("OLLAMA_MODEL", DEFAULT_OLLAMA_MODEL)
@@ -72,6 +45,7 @@ class OllamaClient:
         else:
             self.enabled = enabled
         self.timeout = timeout or float(os.getenv("OLLAMA_TIMEOUT", "25.0"))
+        self.currency = (currency or os.getenv("COMPANY_CURRENCY", "")).strip() or None
 
     def resolve_model(self) -> str | None:
         """Returns the active Ollama model name if Ollama is reachable and has a model installed."""
@@ -150,6 +124,7 @@ class OllamaClient:
         intent: str,
         rows: list[dict[str, Any]],
         fallback_answer: str,
+        currency: str | None = None,
     ) -> tuple[str, str | None]:
         """
         Uses Ollama to formulate a natural Egyptian Arabic executive answer grounded strictly in `rows`.
@@ -159,6 +134,18 @@ class OllamaClient:
         if not model:
             return fallback_answer, None
 
+        effective_currency = (
+            currency
+            or getattr(self, "currency", None)
+            or os.getenv("COMPANY_CURRENCY", "").strip()
+            or None
+        )
+        currency_rule = (
+            f"\n5. عند ذكر أي مبالغ مالية، استخدم العملة الرسمية ({effective_currency}) فقط ولا تفترض أي عملة أخرى."
+            if effective_currency
+            else ""
+        )
+
         data_preview = json.dumps(rows[:15], ensure_ascii=False, default=str)
         system_prompt = (
             "أنت 'المساعد التنفيذي للإدارة' (Head Manager AI Assistant).\n"
@@ -167,8 +154,8 @@ class OllamaClient:
             "1. اعتمد 100% على الأرقام والأسماء الموجودة في (بيانات قاعدة البيانات) و(الملخص المرجعي) فقط. لا تخترع أو تخمن أي أرقام أو أسماء من عندك نهائياً.\n"
             "2. احتفظ بأسماء الموظفين والأقسام والمشاريع والحالات كما هي في البيانات.\n"
             "3. اجعل الرد مباشراً، واضحاً، ومختصراً (من جملة إلى 3 جمل) ومناسباً لمدير تنفيذي، وجاوب على زاوية السؤال المطروح بالضبط.\n"
-            "4. إذا كان السؤال خارج نطاق البيانات المتاحة (intent = unsupported)، اعتذر بلطف باللهجة المصرية ووضح أنك تقدر تساعده في بيانات الموظفين، الأقسام، المشاريع، المهام والتذاكر، العملاء، المبيعات، والمديونيات.\n"
-            "5. لو النتيجة فيها أكتر من صف (زي تجميعة لكل قسم)، اذكر كل الصفوف بقيمها، متلخصهاش في رقم واحد."
+            "4. إذا كان السؤال خارج نطاق البيانات المتاحة (intent = unsupported)، اعتذر بلطف باللهجة المصرية ووضح أنك تقدر تساعده في بيانات الموظفين، الأقسام، المشاريع، المهام والتذاكر، العملاء، المبيعات، والمديونيات."
+            f"{currency_rule}"
         )
 
         user_prompt = (
@@ -211,10 +198,6 @@ SQL_SYSTEM_PROMPT = (
     "Rules:\n"
     "- Output a single SELECT (or WITH ... SELECT). Never modify data, never use PRAGMA, never reference other tables.\n"
     "- Do not use schema prefixes. Add a LIMIT (or TOP for sql server) of at most {max_rows}.\n"
-    "- Filter values must use the STORED formats listed after the schema, not the words the user said "
-    "(month and day names, Arabic month names, Arabic digits, translated department names).\n"
-    "- For 'per department' / 'لكل قسم' questions, GROUP BY the department column and return one row per department, not a single total.\n"
-    "- Use only the tables the question needs. Never JOIN a table whose columns the question does not ask for.\n"
     "- If the question cannot be answered with these tables and columns, set sql to null.\n"
     'Respond ONLY with JSON: {{"sql": "<statement or null>"}}'
 )
@@ -228,7 +211,6 @@ def _generate_sql(
     max_rows: int,
     previous_sql: str | None = None,
     error: str | None = None,
-    context: str | None = None,
 ) -> tuple[str | None, str | None]:
     """Ask the local model for a SELECT statement. Returns (sql_or_None, model_used).
 
@@ -238,9 +220,6 @@ def _generate_sql(
     if not model:
         return None, None
     user = question
-    if context:
-        user = (f"Earlier in this conversation, a related question was answered with this SQL:\n{context}\n\n"
-                f"Current question (a follow-up may refer to the earlier query): {question}")
     if previous_sql and error:
         user = f"{question}\n\nYour previous SQL failed.\nSQL: {previous_sql}\nError: {error}\nReturn a corrected statement."
     try:

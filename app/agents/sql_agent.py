@@ -15,6 +15,7 @@ from typing import Any
 from app.db import DatabaseBackend
 from app.llm import OllamaClient
 from app.rbac import Role
+from app.semantic import semantic_notes_for
 from app.sql_guard import DEFAULT_MAX_ROWS, SqlValidationError, validate_select
 
 
@@ -27,40 +28,6 @@ class SqlOutcome:
     truncated: bool = False
     model: str | None = None
     reason: str = ""
-
-
-def value_format_hints(schema: dict[str, list[str]]) -> str:
-    """Stored-value formats the model must use, derived from the schema it can see.
-
-    Small models fail text-to-SQL mostly by writing values the way the user said
-    them ('October 2026', أكتوبر ٢٠٢٦) instead of the way they are stored.
-    """
-    cols_by_table = {
-        table.casefold(): [col.split()[0].casefold() for col in cols]
-        for table, cols in schema.items()
-    }
-    hints: list[str] = []
-    if "month" in cols_by_table.get("payroll", []):
-        hints.append(
-            "- payroll.month stores the month as text 'YYYY-MM' (October 2026 / أكتوبر ٢٠٢٦ -> '2026-10'). "
-            "Never write the month's name."
-        )
-    if "expense_date" in cols_by_table.get("expenses", []):
-        hints.append("- expenses.expense_date stores dates as text 'YYYY-MM-DD'.")
-    if "department" in cols_by_table.get("employees", []):
-        hints.append(
-            "- employees.department stores English names such as 'Engineering', 'Operations', 'Sales', 'Finance' "
-            "(قسم المحاسبة / المالية -> 'Finance')."
-        )
-    if "department" in cols_by_table.get("expenses", []):
-        hints.append("- expenses.department stores the same English department names as employees.")
-    if "status" in cols_by_table.get("tasks", []):
-        hints.append("- tasks.status is one of 'open', 'in_progress', 'completed'.")
-    if "status" in cols_by_table.get("projects", []):
-        hints.append("- projects.status is one of 'planned', 'in_progress', 'completed'.")
-    if not hints:
-        hints.append("- Dates and months are stored as ISO text ('YYYY-MM-DD' or 'YYYY-MM').")
-    return "\n".join(hints)
 
 
 class SqlAgent:
@@ -84,10 +51,14 @@ class SqlAgent:
         return restricted
 
     @staticmethod
-    def schema_text(schema: dict[str, list[str]]) -> str:
-        return "\n".join(f"- {table}({', '.join(cols)})" for table, cols in schema.items())
+    def schema_text(schema: dict[str, list[str]], backend_type: str = "sqlite") -> str:
+        base = "\n".join(f"- {table}({', '.join(cols)})" for table, cols in schema.items())
+        notes = semantic_notes_for(schema.keys(), backend_type)
+        if notes:
+            return f"{base}\n\nBusiness notes & joins:\n{notes}"
+        return base
 
-    def run(self, question: str, role: Role, context: str | None = None) -> SqlOutcome:
+    def run(self, question: str, role: Role, history: str = "") -> SqlOutcome:
         dialect = "sql server (T-SQL, use TOP)" if self.db.backend_type == "mssql" else "sqlite (use LIMIT)"
         try:
             schema = self.visible_schema(role)
@@ -95,10 +66,14 @@ class SqlAgent:
             return SqlOutcome("failed", reason=f"schema unavailable: {type(exc).__name__}")
         if not schema:
             return SqlOutcome("rejected", reason="this role has no readable tables")
-        schema_text = self.schema_text(schema) + "\n\nStored value formats:\n" + value_format_hints(schema)
+        schema_text = self.schema_text(schema, self.db.backend_type)
+        if history:
+            schema_text = (
+                f"{schema_text}\n\nRecent conversation context (for resolving follow-ups only):\n{history}"
+            )
         allowed = set(schema)
 
-        sql, model = self.llm.generate_sql(question, schema_text, dialect, self.max_rows, context=context)
+        sql, model = self.llm.generate_sql(question, schema_text, dialect, self.max_rows)
         if model is None:
             return SqlOutcome("unavailable", reason="no local model is reachable")
         if sql is None:

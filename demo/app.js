@@ -7,6 +7,15 @@ const questionInput = document.getElementById("questionInput");
 const askButton = document.getElementById("askButton");
 const newQuestionButton = document.getElementById("newQuestion");
 
+function createSessionId() {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return window.crypto.randomUUID();
+  }
+  return `sess-${Date.now()}-${Math.random().toString(16).slice(2, 10)}`;
+}
+
+let currentSessionId = createSessionId();
+
 function node(tag, className, text) {
   const element = document.createElement(tag);
   if (className) element.className = className;
@@ -14,10 +23,24 @@ function node(tag, className, text) {
   return element;
 }
 
-function setApiState(online) {
+function setApiState(online, health = null) {
   apiIndicator.classList.toggle("is-online", online);
   apiIndicator.classList.toggle("is-offline", !online);
-  apiStatus.textContent = online ? "API online" : "API unavailable";
+  if (!online) {
+    apiStatus.textContent = "API unavailable";
+    return;
+  }
+  if (health && health.backend) {
+    const dbLabel = health.backend === "mssql" ? "4S MSSQL" : "SQLite";
+    const llmLabel = health.llm_model ? ` · ${health.llm_model}` : "";
+    apiStatus.textContent = `API online · ${dbLabel}${llmLabel}`;
+    const dsTitle = document.querySelector(".dataset-card strong");
+    const dsSub = document.querySelector(".dataset-card small");
+    if (dsTitle) dsTitle.textContent = health.backend === "mssql" ? "4S ERP & CRM" : "SQLite Demo DB";
+    if (dsSub) dsSub.textContent = health.backend === "mssql" ? "Live SQL Server · read-only" : "Local sandbox · read-only";
+  } else {
+    apiStatus.textContent = "API online";
+  }
 }
 
 // Labels must say where the answers actually come from. The API reports its
@@ -59,7 +82,7 @@ async function checkApi() {
     const response = await fetch("/health", { headers: { Accept: "application/json" } });
     if (!response.ok) throw new Error("health check failed");
     const body = await response.json();
-    setApiState(body.status === "ok");
+    setApiState(body.status === "ok", body);
     applyDataSourceLabels(body.backend);
   } catch (_error) {
     setApiState(false);
@@ -107,12 +130,24 @@ function renderAnswer(body) {
   title.append(tableIcon, node("span", "", source ? "سجلات النظام ومصدر البيانات" : "حالة الاستعلام"));
   evidenceHead.append(title);
   if (source) {
-    evidenceHead.append(node("span", "source-chip", `جدول: ${source.table} · ${source.row_count} سجل`));
+    const actions = node("div", "evidence-actions");
+    actions.append(node("span", "source-chip", `جدول: ${source.table} · ${source.row_count} سجل`));
+    if (Array.isArray(body.data) && body.data.length) {
+      const exportBtn = node("button", "export-btn", "Export CSV");
+      exportBtn.type = "button";
+      exportBtn.addEventListener("click", () => downloadCsv(body.data, `report-${String(body.request_id || "data").slice(0, 8)}.csv`));
+      actions.append(exportBtn);
+    }
+    evidenceHead.append(actions);
+  } else if (body.review_id) {
+    evidenceHead.append(node("span", "source-chip", `مراجعة #${body.review_id}`));
   } else {
     evidenceHead.append(node("span", "source-chip", "لم يتم الاستعلام"));
   }
   evidence.append(evidenceHead);
   if (Array.isArray(body.data) && body.data.length) {
+    const chart = renderChart(body.data);
+    if (chart) evidence.append(chart);
     evidence.append(renderDataTable(body.data));
   } else {
     evidence.append(node("p", "empty-data", source ? "لم يُرجع الاستعلام أي سجلات." : "لم يتم تشغيل استعلام في قاعدة البيانات لهذا السؤال."));
@@ -137,6 +172,78 @@ function renderAnswer(body) {
   }
   panel.append(header, content);
   return panel;
+}
+
+function renderChart(rows) {
+  if (!Array.isArray(rows) || rows.length < 2 || rows.length > 15) return null;
+  const cols = Object.keys(rows[0] || {});
+  if (cols.length < 2) return null;
+
+  const isNumericVal = (v) => {
+    if (v === null || v === undefined || v === "") return false;
+    const n = Number(v);
+    return Number.isFinite(n);
+  };
+
+  let labelCol = null;
+  let valueCol = null;
+  for (const col of cols) {
+    const lower = col.toLowerCase();
+    const allNum = rows.every((r) => isNumericVal(r[col]));
+    if (!valueCol && allNum && lower !== "id" && !lower.endsWith("_id") && lower !== "code") {
+      valueCol = col;
+    } else if (!labelCol && !allNum) {
+      labelCol = col;
+    }
+  }
+  if (!labelCol || !valueCol) return null;
+
+  const items = rows.map((r) => ({
+    label: String(r[labelCol] ?? "—"),
+    value: Number(r[valueCol]),
+  }));
+  const maxVal = Math.max(...items.map((item) => Math.abs(item.value)));
+  if (!Number.isFinite(maxVal) || maxVal <= 0) return null;
+
+  const card = node("div", "chart-card");
+  card.append(node("div", "chart-title", `${humanize(valueCol)} by ${humanize(labelCol)}`));
+  items.forEach((item) => {
+    const row = node("div", "chart-row");
+    row.append(node("span", "chart-label", item.label));
+    const track = node("div", "chart-bar-track");
+    const fill = node("div", "chart-bar-fill");
+    const pct = Math.max(2, Math.round((Math.abs(item.value) / maxVal) * 100));
+    fill.style.width = `${pct}%`;
+    track.append(fill);
+    const formatted = Number.isInteger(item.value)
+      ? item.value.toLocaleString("en-US")
+      : item.value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+    row.append(track, node("span", "chart-value", formatted));
+    card.append(row);
+  });
+  return card;
+}
+
+function downloadCsv(rows, filename) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const cols = Object.keys(rows[0]);
+  const escapeCell = (val) => {
+    const str = val === null || val === undefined ? "" : String(val);
+    return /[",\r\n]/.test(str) ? `"${str.replaceAll('"', '""')}"` : str;
+  };
+  const lines = [
+    cols.map(escapeCell).join(","),
+    ...rows.map((row) => cols.map((c) => escapeCell(row[c])).join(",")),
+  ];
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
 function renderDataTable(rows) {
@@ -208,7 +315,8 @@ async function askQuestion(question) {
   const trimmedQuestion = question.trim();
   if (trimmedQuestion.length < 2 || askButton.disabled) return;
   welcomePanel.hidden = true;
-  conversation.replaceChildren(renderQuestion(trimmedQuestion));
+  const qNode = renderQuestion(trimmedQuestion);
+  conversation.append(qNode);
   askButton.disabled = true;
   askButton.querySelector("span").textContent = "Working…";
   questionInput.value = "";
@@ -216,7 +324,7 @@ async function askQuestion(question) {
     const response = await fetch("/api/v1/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json", ...apiKeyHeader() },
-      body: JSON.stringify({ question: trimmedQuestion }),
+      body: JSON.stringify({ question: trimmedQuestion, session_id: currentSessionId }),
     });
     if (!response.ok) {
       let message = `Request failed (${response.status}).`;
@@ -228,14 +336,15 @@ async function askQuestion(question) {
     }
     const body = await response.json();
     setApiState(true);
-    conversation.append(renderAnswer(body));
+    const ansNode = renderAnswer(body);
+    conversation.append(ansNode);
+    ansNode.scrollIntoView({ behavior: "smooth", block: "nearest" });
   } catch (error) {
     setApiState(false);
     conversation.append(renderError(error instanceof Error ? error.message : "Unknown connection error."));
   } finally {
     askButton.disabled = false;
     askButton.querySelector("span").textContent = "Ask assistant";
-    conversation.scrollIntoView({ behavior: "smooth", block: "nearest" });
     questionInput.focus({ preventScroll: true });
   }
 }
@@ -261,6 +370,7 @@ document.querySelectorAll("[data-question]").forEach((button) => {
 });
 
 newQuestionButton.addEventListener("click", () => {
+  currentSessionId = createSessionId();
   conversation.replaceChildren();
   welcomePanel.hidden = false;
   questionInput.value = "";
