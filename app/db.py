@@ -1,10 +1,11 @@
 import os
 import sqlite3
+import time
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from app.rbac import Role
+from app.rbac import MSSQL_ROLES, Role
 from app.sql_guard import DEFAULT_MAX_ROWS, apply_row_limit_sqlite
 
 try:
@@ -15,6 +16,7 @@ except ImportError:  # python-dotenv is optional
     pass
 
 DEFAULT_DATABASE_PATH = Path("data/company_demo.db")
+DEFAULT_SCHEMA_CACHE_TTL = 600.0
 
 
 def is_mssql_configured() -> bool:
@@ -150,14 +152,32 @@ def get_mssql_connection_string() -> str:
         f"PWD={password};"
         f"TrustServerCertificate=yes;"
         f"Encrypt=no;"
-        f"Connection Timeout=10;"
+        f"ConnectRetryCount=3;"
+        f"ConnectRetryInterval=2;"
     )
 
 
-def connect_mssql_read_only():
+def _is_mssql_transient_error(exc: Exception) -> bool:
+    if not type(exc).__module__.startswith("pyodbc"):
+        return False
+    msg = str(exc)
+    return any(code in msg for code in ("08001", "08S01", "HYT00"))
+
+
+def connect_mssql_read_only(timeout: int = 15, retries: int = 2):
     import pyodbc
+
     conn_str = get_mssql_connection_string()
-    return pyodbc.connect(conn_str)
+    last_exc: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            return pyodbc.connect(conn_str, timeout=timeout)
+        except pyodbc.OperationalError as exc:
+            last_exc = exc
+            if attempt >= retries:
+                raise
+            time.sleep(0.8)
+    raise last_exc  # pragma: no cover
 
 
 class DatabaseBackend:
@@ -166,21 +186,43 @@ class DatabaseBackend:
     def __init__(self, backend_type: str = "sqlite", database_path: str | Path | None = None):
         self.backend_type = backend_type
         self.database_path = Path(database_path) if database_path else None
+        self._schema_cache: dict[tuple[str, ...], tuple[float, dict[str, list[str]]]] = {}
+        self._schema_cache_ttl = float(
+            os.getenv("SCHEMA_CACHE_TTL_SECONDS", str(DEFAULT_SCHEMA_CACHE_TTL))
+        )
 
-    def execute_query(self, sql: str, params: tuple | list | None = None) -> list[dict[str, Any]]:
-        if self.backend_type == "mssql":
+    def _execute_mssql(
+        self,
+        sql: str,
+        params: tuple | list | None = None,
+        max_rows: int | None = None,
+    ) -> tuple[list[dict[str, Any]], bool]:
+        for attempt in range(2):
             conn = connect_mssql_read_only()
             try:
                 cursor = conn.cursor()
-                if params:
-                    cursor.execute(sql, params)
-                else:
-                    cursor.execute(sql)
+                cursor.execute(sql, params) if params else cursor.execute(sql)
+                if not cursor.description:
+                    return [], False
                 cols = [c[0] for c in cursor.description]
+                if max_rows is not None:
+                    fetched = cursor.fetchmany(max_rows + 1)
+                    return [dict(zip(cols, row)) for row in fetched[:max_rows]], len(fetched) > max_rows
                 rows = cursor.fetchall()
-                return [dict(zip(cols, row)) for row in rows]
+                return [dict(zip(cols, row)) for row in rows], False
+            except Exception as exc:
+                if attempt == 0 and _is_mssql_transient_error(exc):
+                    time.sleep(0.8)
+                    continue
+                raise
             finally:
                 conn.close()
+        return [], False  # pragma: no cover
+
+    def execute_query(self, sql: str, params: tuple | list | None = None) -> list[dict[str, Any]]:
+        if self.backend_type == "mssql":
+            rows, _ = self._execute_mssql(sql, params)
+            return rows
         else:
             path = self.database_path or configured_database_path()
             with connect_read_only(path) as connection:
@@ -199,7 +241,16 @@ class DatabaseBackend:
         if self.backend_type == "mssql":
             from app.agents.data_agent import QUERY_CATALOG_MSSQL
 
-            return sorted({spec.table for spec in QUERY_CATALOG_MSSQL.values()})
+            tables: set[str] = {"Department"}
+            for spec in QUERY_CATALOG_MSSQL.values():
+                for part in spec.table.split(","):
+                    cleaned = part.strip()
+                    if cleaned:
+                        tables.add(cleaned)
+            for role in MSSQL_ROLES.values():
+                for tbl in role.tables:
+                    tables.add(tbl)
+            return sorted(tables)
         path = self.database_path or configured_database_path()
         with connect_read_only(path) as connection:
             rows = connection.execute(
@@ -209,20 +260,37 @@ class DatabaseBackend:
 
     def describe_schema(self, tables: list[str]) -> dict[str, list[str]]:
         """Return {table: ["column TYPE", ...]} for the allowlisted tables."""
-        schema: dict[str, list[str]] = {}
+        if not tables:
+            return {}
         if self.backend_type == "mssql":
-            conn = connect_mssql_read_only()
-            try:
-                cursor = conn.cursor()
-                for table in tables:
-                    cursor.execute(
-                        "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = ?",
-                        (table,),
-                    )
-                    schema[table] = [f"{name} {dtype}" for name, dtype in cursor.fetchall()]
-            finally:
-                conn.close()
+            cache_key = tuple(sorted(tables))
+            cached = self._schema_cache.get(cache_key)
+            if cached is not None:
+                ts, cached_schema = cached
+                if (time.monotonic() - ts) < self._schema_cache_ttl:
+                    return {k: list(v) for k, v in cached_schema.items()}
+
+            placeholders = ", ".join("?" for _ in tables)
+            sql = (
+                "SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE "
+                "FROM INFORMATION_SCHEMA.COLUMNS "
+                f"WHERE TABLE_NAME IN ({placeholders}) "
+                "ORDER BY TABLE_NAME, ORDINAL_POSITION"
+            )
+            rows, _ = self._execute_mssql(sql, tuple(tables))
+            canonical_map = {t.casefold(): t for t in tables}
+            schema: dict[str, list[str]] = {t: [] for t in tables}
+            for row in rows:
+                tbl_key = canonical_map.get(str(row["TABLE_NAME"]).casefold())
+                if tbl_key is not None:
+                    schema[tbl_key].append(f"{row['COLUMN_NAME']} {row['DATA_TYPE']}")
+            if any(schema.values()):
+                self._schema_cache[cache_key] = (
+                    time.monotonic(),
+                    {k: list(v) for k, v in schema.items()},
+                )
             return schema
+        schema = {}
         path = self.database_path or configured_database_path()
         with connect_read_only(path) as connection:
             for table in tables:
@@ -251,15 +319,7 @@ class DatabaseBackend:
         limits there.
         """
         if self.backend_type == "mssql":
-            conn = connect_mssql_read_only()
-            try:
-                cursor = conn.cursor()
-                cursor.execute(sql, params) if params else cursor.execute(sql)
-                cols = [c[0] for c in cursor.description]
-                fetched = cursor.fetchmany(max_rows + 1)
-                return [dict(zip(cols, row)) for row in fetched[:max_rows]], len(fetched) > max_rows
-            finally:
-                conn.close()
+            return self._execute_mssql(sql, params, max_rows=max_rows)
 
         path = (self.database_path or configured_database_path())
         connection = connect_read_only(path)
