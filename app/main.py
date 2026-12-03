@@ -132,7 +132,6 @@ def create_app(
             llm_model=llm_model,
         )
 
-    @application.post("/api/v1/ask", response_model=AskResponse, tags=["assistant"])
     def session_id(body_session: str | None, x_api_key: str | None) -> str:
         return body_session or x_api_key or "open-executive"
 
@@ -212,6 +211,10 @@ def create_app(
             raise HTTPException(status_code=501, detail=str(exc)) from exc
         return Response(content=content, media_type=media_type,
                         headers={"Content-Disposition": f'attachment; filename="{filename}"'})
+
+    @application.get("/api/v1/dashboard", response_model=DashboardResponse, tags=["assistant"])
+    def dashboard(role: Role = Depends(current_role)) -> DashboardResponse:
+        return DashboardResponse(**build_dashboard(orchestrator.data_agent.db, role, orchestrator.backend_type))
 
     @application.get("/api/v1/whoami", response_model=WhoAmIResponse, tags=["system"])
     def whoami(role: Role = Depends(current_role)) -> WhoAmIResponse:

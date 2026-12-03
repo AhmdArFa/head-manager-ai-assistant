@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from typing import Any
 
 import httpx
@@ -190,6 +191,34 @@ class OllamaClient:
         except Exception:
             return fallback_answer, None
 
+
+
+_ARABIC_INDIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+
+
+def numbers_in_text(text: str) -> set[float]:
+    text = text.translate(_ARABIC_INDIC_DIGITS).replace(",", "")
+    out: set[float] = set()
+    for match in re.findall(r"\d+(?:\.\d+)?", text):
+        try:
+            out.add(float(match))
+        except ValueError:
+            pass
+    return out
+
+
+def numbers_in_rows(rows: list[dict[str, Any]]) -> set[float]:
+    """Numbers a composed answer may mention: every value in the rows, plus the row count."""
+    numbers: set[float] = {float(len(rows))}
+    for row in rows[:15]:
+        for value in row.values():
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, (int, float)):
+                numbers.add(float(value))
+            elif isinstance(value, str):
+                numbers |= numbers_in_text(value)
+    return numbers
 
 SQL_SYSTEM_PROMPT = (
     "You translate a manager's question (English or Arabic) into ONE read-only SQL SELECT statement.\n"

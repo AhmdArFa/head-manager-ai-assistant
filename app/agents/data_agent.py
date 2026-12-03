@@ -5,7 +5,7 @@ from typing import Any
 
 from app.agents.sql_agent import SqlAgent
 from app.db import DatabaseBackend
-from app.llm import OllamaClient
+from app.llm import OllamaClient, numbers_in_rows, numbers_in_text
 from app.rbac import SQLITE_ROLES, Role
 from app.semantic import configured_currency
 
@@ -221,6 +221,9 @@ PENALTY_TERMS = ("جزاءات", "مخالفات", "خصومات", "عقوبات
 SALES_TERMS = ("مبيعات", "أوامر بيع", "اوامر بيع", "أمر بيع", "امر بيع", "أوامر البيع", "اوامر البيع", "أمر البيع", "امر البيع", "بيع", "sales order", "sales orders", "sales")
 
 
+PAYROLL_TERMS = ("راتب", "رواتب", "مرتب", "مرتبات", "أجور", "اجور", "salary", "salaries", "payroll", "wage", "wages")
+
+
 @dataclass
 class DataResult:
     intent: str
@@ -261,11 +264,12 @@ class DataAgent:
         notes: list[dict[str, str]] = []
         outcome = self.sql_agent.run(question, role, history=history)
         if outcome.status == "answered":
-            fallback = f"لقيت {len(outcome.rows)} نتيجة: " + str(outcome.rows[:5])
-            answer, composed_by = fallback, "template"
-            llm_ans, llm_model = self.llm.compose_answer(question, "text_to_sql", outcome.rows, fallback)
-            if llm_model:
-                answer, composed_by = llm_ans, f"ollama ({llm_model})"
+            if len(outcome.rows) == 1 and len(outcome.rows[0]) == 1:
+                fallback = f"النتيجة: {next(iter(outcome.rows[0].values()))}"
+            else:
+                preview = "؛ ".join("، ".join(f"{k}: {v}" for k, v in row.items()) for row in outcome.rows[:5])
+                fallback = f"لقيت {len(outcome.rows)} نتيجة: {preview}"
+            answer, composed_by = self._compose_over_rows(question, "text_to_sql", outcome.rows, fallback)
             notes.append({"step": "generate_sql", "component": f"ollama ({outcome.model})", "status": "completed",
                           "detail": f"Model wrote a SELECT: {outcome.sql}"})
             notes.append({"step": "validate_sql", "component": "sql_guard", "status": "completed",
@@ -289,6 +293,40 @@ class DataAgent:
     def _catalog_tables(self, spec: QuerySpec) -> list[str]:
         return [t.strip() for t in spec.table.split(",") if t.strip()]
 
+    def _compose_over_rows(self, question: str, intent: str, rows: list[dict[str, Any]], fallback: str) -> tuple[str, str]:
+        """Ask the model to compose, but keep its answer only if every number in it
+        comes from the returned rows. A confident wrong figure falls back to the
+        grounded template."""
+        if not (self.llm and self.llm.enabled):
+            return fallback, "template"
+        answer, model = self.llm.compose_answer(question, intent, rows, fallback)
+        if model and numbers_in_text(answer) <= numbers_in_rows(rows):
+            return answer, f"ollama ({model})"
+        return fallback, "template"
+
+    def _payroll_denied(self, question: str, role: Role) -> DataResult | None:
+        """A salary question a role may never answer gets the RBAC refusal, not a guess.
+
+        Without this check the question falls into the catalog/LLM path, which can
+        return a confident answer with no query behind it.
+        """
+        if self.backend_type != "sqlite":
+            return None
+        if role.can_read_table("payroll"):
+            return None
+        if not any(term in question.casefold() for term in PAYROLL_TERMS):
+            return None
+        return DataResult(
+            intent="access_denied",
+            answer=f"صلاحيتك ({role.name}) مش بتسمح بالوصول لبيانات الرواتب والمرتبات. الاستعلام ما اتنفذش.",
+            data=[],
+            source=None,
+            composed_by="template",
+            notes=[{"step": "access_control", "component": "rbac", "status": "rejected",
+                    "detail": f"Role '{role.name}' cannot read payroll data; the salary question was refused before any query ran."}],
+            denied=True,
+        )
+
     def answer_question(
         self,
         question: str,
@@ -296,6 +334,9 @@ class DataAgent:
         history: str = "",
     ) -> DataResult:
         role = role or SQLITE_ROLES["executive"]
+        denied = self._payroll_denied(question, role)
+        if denied is not None:
+            return denied
         notes: list[dict[str, str]] = []
         schema_unavailable = False
         if self.sql_agent and self.llm and self.llm.enabled:
@@ -362,19 +403,15 @@ class DataAgent:
                 if self.backend_type == "mssql"
                 else "مش قادر أجاوب على السؤال ده من البيانات المتاحة عندي. جرّب تسأل عن عدد الموظفين أو الأقسام، حالة المشاريع، العملاء، أو المهام والتذاكر."
             )
-            composed_by = "template"
-            if self.llm and self.llm.enabled:
-                llm_ans, llm_model = self.llm.compose_answer(question, "unsupported", [], unsupported_msg)
-                if llm_model:
-                    unsupported_msg = llm_ans
-                    composed_by = f"ollama ({llm_model})"
+            # Never let the model compose over an unsupported intent: there are no
+            # rows to ground it in, so it would invent an answer.
             return DataResult(
                 intent="unsupported",
                 answer=unsupported_msg,
                 data=[],
                 source=None,
                 routed_by=routed_by,
-                composed_by=composed_by,
+                composed_by="template",
             )
 
         spec = self.catalog[intent]
