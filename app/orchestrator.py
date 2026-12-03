@@ -62,7 +62,7 @@ class ChiefOrchestrator:
         if self.approval_agent.looks_like_approval(question):
             response = self._run_approval(question, role, session_id or "default")
             return self._finalize(response, role, session_id, t0)
-        if self.report_agent.looks_like_report_request(question):
+        if self.report_agent.looks_like_report_request(question) or self._is_report_followup(question, role, session_id):
             report_response = self._run_report(question, role)
             if report_response is not None:
                 return self._finalize(report_response, role, session_id, t0)
@@ -140,6 +140,13 @@ class ChiefOrchestrator:
                 ),
             )
         return response
+
+    def _is_report_followup(self, question: str, role: Role, session_id: str | None) -> bool:
+        """A sector-only follow-up ("ولقسم المالية؟") right after a report means "the same report for that sector"."""
+        if not session_id or self.report_agent.resolve_sector(question) is None:
+            return False
+        turns = self.memory.get_turns(session_id, role.name)
+        return bool(turns and turns[-1].intent == "report")
 
     def _run_approval(self, question: str, role: Role, session: str) -> AskResponse:
         result = self.approval_agent.handle(question, role, session)

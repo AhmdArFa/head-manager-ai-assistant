@@ -122,3 +122,20 @@ def test_conversation_endpoints_round_trip(tmp_path):
         cleared = client.delete("/api/v1/conversation", headers={"X-API-Key": "k-hr"}).json()
         assert cleared["cleared"] is True
         assert client.get("/api/v1/conversation", headers={"X-API-Key": "k-hr"}).json()["turns"] == []
+
+
+def test_sector_followup_after_report_repeats_report_for_that_sector(tmp_path):
+    with client_for(tmp_path) as client:
+        first = client.post("/api/v1/ask", json={"question": "اعملي تقرير عن قسم الهندسة", "session_id": "s-mem"},
+                            headers={"X-API-Key": "k-hr"}).json()
+        assert first["intent"] == "report" and "Engineering" in first["answer"]
+
+        followup = client.post("/api/v1/ask", json={"question": "ولقسم المالية؟", "session_id": "s-mem"},
+                               headers={"X-API-Key": "k-hr"}).json()
+        assert followup["intent"] == "report"
+        assert "تقرير قسم Finance" in followup["answer"]
+
+        # a sector-only question with NO report history does not become a report
+        fresh = client.post("/api/v1/ask", json={"question": "ولقسم المالية؟", "session_id": "s-fresh"},
+                            headers={"X-API-Key": "k-hr"}).json()
+        assert fresh["intent"] != "report"
