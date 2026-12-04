@@ -89,6 +89,118 @@ async function checkApi() {
   }
 }
 
+// --- Login session (primary) with the access key as a demo fallback ----------
+
+function getToken() {
+  return sessionStorage.getItem("hm_token") || "";
+}
+
+function authHeaders() {
+  const token = getToken();
+  if (token) return { Authorization: `Bearer ${token}` };
+  return apiKeyHeader();
+}
+
+const loginOverlay = document.getElementById("loginOverlay");
+const loginError = document.getElementById("loginError");
+const userChip = document.getElementById("userChip");
+const userName = document.getElementById("userName");
+
+function showLogin(message) {
+  if (!loginOverlay) return;
+  loginOverlay.hidden = false;
+  if (loginError) {
+    loginError.hidden = !message;
+    if (message) loginError.textContent = message;
+  }
+  const usernameInput = document.getElementById("loginUsername");
+  if (usernameInput) usernameInput.focus();
+}
+
+function hideLogin() {
+  if (loginOverlay) loginOverlay.hidden = true;
+}
+
+function applyIdentity(me) {
+  if (!userChip) return;
+  if (me.auth === "session" && me.display_name) {
+    userChip.hidden = false;
+    userName.textContent = `${me.display_name} · ${me.role_label || me.role}`;
+  } else {
+    userChip.hidden = true;
+  }
+}
+
+async function checkAuth() {
+  try {
+    const response = await fetch("/api/v1/auth/me", { headers: { Accept: "application/json", ...authHeaders() } });
+    if (response.ok) {
+      applyIdentity(await response.json());
+      hideLogin();
+      return true;
+    }
+    if (response.status === 401) {
+      let detail = "";
+      try { detail = (await response.json()).detail || ""; } catch (_error) { /* keep empty */ }
+      if (detail === "Login required") {
+        showLogin();
+      } else if (detail.startsWith("Session expired")) {
+        sessionStorage.removeItem("hm_token");
+        showLogin("الجلسة انتهت، سجّل دخولك تاني.");
+      }
+      // "Missing or invalid API key": key-based deployment, no overlay - the
+      // dashboard note already asks for the access key.
+      return false;
+    }
+  } catch (_error) { /* API down: never trap the page behind a login card */ }
+  return true;
+}
+
+const loginForm = document.getElementById("loginForm");
+if (loginForm) {
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const username = document.getElementById("loginUsername").value.trim();
+    const password = document.getElementById("loginPassword").value;
+    const submit = loginForm.querySelector("button[type=submit]");
+    submit.disabled = true;
+    try {
+      const response = await fetch("/api/v1/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (!response.ok) {
+        showLogin("اسم المستخدم أو كلمة السر غير صحيحة.");
+        return;
+      }
+      const body = await response.json();
+      sessionStorage.setItem("hm_token", body.token);
+      document.getElementById("loginPassword").value = "";
+      await checkAuth();
+      loadDashboard();
+    } catch (_error) {
+      showLogin("مش قادر يوصل للـ API. جرّب تاني.");
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+
+const logoutButton = document.getElementById("logoutButton");
+if (logoutButton) {
+  logoutButton.addEventListener("click", async () => {
+    try {
+      await fetch("/api/v1/auth/logout", { method: "POST", headers: authHeaders() });
+    } catch (_error) { /* local logout is enough */ }
+    sessionStorage.removeItem("hm_token");
+    if (userChip) userChip.hidden = true;
+    conversation.replaceChildren();
+    welcomePanel.hidden = false;
+    showLogin();
+  });
+}
+
 const FIELD_LABELS = {
   name: "الاسم", department: "القسم", title: "المسمى الوظيفي", status: "الحالة",
   count: "العدد", total: "الإجمالي", month: "الشهر", amount: "المبلغ",
@@ -369,10 +481,11 @@ async function askQuestion(question) {
   try {
     const response = await fetch("/api/v1/ask", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json", ...apiKeyHeader() },
+      headers: { "Content-Type": "application/json", Accept: "application/json", ...authHeaders() },
       body: JSON.stringify({ question: trimmedQuestion, session_id: currentSessionId }),
     });
     if (!response.ok) {
+      if (response.status === 401) checkAuth();
       let message = `Request failed (${response.status}).`;
       try {
         const details = await response.json();
@@ -514,8 +627,9 @@ async function loadDashboard() {
   const title = document.getElementById("dashboardTitle");
   if (!grid) return;
   try {
-    const response = await fetch("/api/v1/dashboard", { headers: { Accept: "application/json", ...apiKeyHeader() } });
+    const response = await fetch("/api/v1/dashboard", { headers: { Accept: "application/json", ...authHeaders() } });
     if (!response.ok) {
+      if (response.status === 401) checkAuth();
       note.textContent = response.status === 401
         ? "ادخل مفتاح الوصول (Access key) فوق عشان تشوف اللوحة الخاصة بصلاحيتك."
         : "الملخص اليومي مش متاح دلوقتي.";
@@ -562,7 +676,7 @@ if (apiKeyInput) apiKeyInput.addEventListener("change", loadDashboard);
 
 initTheme();
 checkApi();
-loadDashboard();
+checkAuth().then(() => loadDashboard());
 
 function apiKeyHeader() {
   const input = document.getElementById("apiKeyInput");

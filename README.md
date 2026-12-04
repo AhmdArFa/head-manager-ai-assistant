@@ -61,6 +61,29 @@ uvicorn app.main:app --reload
 
 Open <http://127.0.0.1:8000/> for the demo UI or `/docs` for the API. Without Ollama the app still runs and answers a fixed set of reviewed questions. With Ollama (`ollama pull qwen2.5:3b`) it answers open questions.
 
+### Login (demo users)
+
+The served app seeds four demo logins, one per role (set `SEED_DEMO_USERS` handling in `app/main.py`; tests never seed them):
+
+| username | password | role panel |
+| --- | --- | --- |
+| `exec` | `demo1234` | الإدارة التنفيذية |
+| `hr` | `demo1234` | الموارد البشرية |
+| `finance` | `demo1234` | المالية |
+| `affairs` | `demo1234` | شؤون الموظفين |
+
+`POST /api/v1/auth/login` returns a bearer token (server-side session, 12h); send it as `Authorization: Bearer <token>`. `GET /api/v1/auth/me` identifies the caller, `POST /api/v1/auth/logout` ends the session. Passwords are stored as salted PBKDF2-HMAC-SHA256 hashes. API keys (`X-API-Key`) still work as a fallback; with neither users nor `API_KEYS` the app runs in open demo mode as `executive`.
+
+### Choosing the LLM model
+
+`OLLAMA_MODEL` picks the local model (default `qwen2.5:3b`).
+
+- **Recommended for demos: `qwen2.5:3b`** (`ollama pull qwen2.5:3b`). Noticeably better Arabic phrasing and fewer useless JOINs in text-to-SQL than the 1.5b. Needs ~3 GB RAM free.
+- `qwen2.5:1.5b` works on weak machines but produces awkward Arabic prose and the occasional needless JOIN; the grounding guard keeps its numbers honest either way.
+- Generation settings are fixed inside the app (intent classification at temperature 0, answer composition at 0.2, SQL at 0) and need no per-model tuning between these two.
+
+Every model answer passes the response-crafting guard: a composed reply is kept only when every number in it exists in the executed rows or cited passages.
+
 Call the API with a role key:
 
 ```bash

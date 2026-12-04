@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 from typing import Any
 
 
@@ -82,6 +83,38 @@ def _to_xlsx(report) -> bytes:
     return buffer.getvalue()
 
 
+# Emoji the export font cannot render (they come out as empty boxes). Each is
+# either replaced with a glyph the font has or dropped before layout.
+_EMOJI_REPLACEMENTS = {
+    "✅": "✓ ",
+    "✔️": "✓ ",
+    "✔": "✓ ",
+    "⚠️": "(!) ",
+    "⚠": "(!) ",
+    "❌": "✗ ",
+    "📋": "",
+    "👥": "",
+    "💰": "",
+    "📊": "",
+    "📁": "",
+    "📄": "",
+    "🗂️": "",
+}
+# Anything else pictographic that fonts in this family do not carry. The
+# replacement glyphs above (✓ U+2713, ✗ U+2717) are deliberately spared.
+_EMOJI_STRIP = re.compile(
+    "[\U0001F000-\U0001FAFF\U00002600-\U00002712\U00002714-\U00002716\U00002718-\U000027BF"
+    "\U0001F1E6-\U0001F1FF\U0000FE0F\U00002B00-\U00002BFF]"
+)
+
+
+def sanitize_pdf_text(text: str) -> str:
+    """Replace/strip emoji so no line renders as tofu boxes."""
+    for emoji, replacement in _EMOJI_REPLACEMENTS.items():
+        text = text.replace(emoji, replacement)
+    return _EMOJI_STRIP.sub("", text)
+
+
 def _to_pdf(report) -> bytes:
     try:
         import arabic_reshaper
@@ -105,12 +138,7 @@ def _to_pdf(report) -> bytes:
             break
         except Exception:
             continue
-
-    buffer = io.BytesIO()
-    pdf = canvas.Canvas(buffer, pagesize=A4)
-    width, height = A4
-    y = height - 50
-    pdf.setFont(font_name, 11)
+    font_size = 11
 
     def shape(line: str) -> str:
         try:
@@ -118,12 +146,50 @@ def _to_pdf(report) -> bytes:
         except Exception:
             return line
 
-    for line in report.answer.splitlines():
-        if y < 50:
-            pdf.showPage()
-            pdf.setFont(font_name, 11)
-            y = height - 50
-        pdf.drawRightString(width - 50, y, shape(line))
-        y -= 16
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    width, height = A4
+    margin = 50
+    max_width = width - 2 * margin
+
+    def fits(text: str) -> bool:
+        return pdfmetrics.stringWidth(shape(text), font_name, font_size) <= max_width
+
+    def wrap_line(line: str) -> list[str]:
+        """Wrap a logical-order line so every rendered segment stays inside the
+        margins. Words are kept whole; a single over-long token is hard-split."""
+        if fits(line):
+            return [line]
+        wrapped: list[str] = []
+        current = ""
+        for word in line.split(" "):
+            candidate = f"{current} {word}".strip()
+            if fits(candidate):
+                current = candidate
+                continue
+            if current:
+                wrapped.append(current)
+            while not fits(word):
+                # over-long single token: split by characters
+                cut = len(word)
+                while cut > 1 and not fits(word[:cut]):
+                    cut -= 1
+                wrapped.append(word[:cut])
+                word = word[cut:]
+            current = word
+        if current:
+            wrapped.append(current)
+        return wrapped or [""]
+
+    y = height - margin
+    pdf.setFont(font_name, font_size)
+    for raw_line in report.answer.splitlines():
+        for line in wrap_line(sanitize_pdf_text(raw_line).strip()):
+            if y < margin:
+                pdf.showPage()
+                pdf.setFont(font_name, font_size)
+                y = height - margin
+            pdf.drawRightString(width - margin, y, shape(line))
+            y -= 16
     pdf.save()
     return buffer.getvalue()

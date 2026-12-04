@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar" dir="rtl">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -99,7 +99,12 @@
         <header class="topbar">
           <div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong>Data assistant</strong></div>
           <div class="topbar-right">
-            <input id="apiKeyInput" type="password" autocomplete="off" placeholder="Access key (role)" aria-label="Access key" style="padding:6px 10px;border-radius:8px;border:1px solid #888;font-size:13px;max-width:150px">
+            <span class="user-chip" id="userChip" hidden>
+              <span class="user-chip-dot" aria-hidden="true"></span>
+              <span id="userName"></span>
+              <button class="logout-button" id="logoutButton" type="button">خروج</button>
+            </span>
+            <input id="apiKeyInput" class="apikey-input" type="password" autocomplete="off" placeholder="Access key (role)" aria-label="Access key">
             <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle dark mode" title="تبديل الوضع الليلي / النهاري">
               <span class="theme-icon light-icon" aria-hidden="true">
                 <svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="4" stroke="currentColor" stroke-width="1.6"/><path d="M10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18M4.3 4.3l1.8 1.8M13.9 13.9l1.8 1.8M4.3 15.7l1.8-1.8M13.9 6.1l1.8-1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -201,6 +206,31 @@
           </section>
         </div>
       </main>
+    </div>
+
+    <div class="login-overlay" id="loginOverlay" hidden>
+      <form class="login-card" id="loginForm">
+        <span class="brand-mark login-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <path d="M8 23V9l8 9 8-9v14M8 16h16" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+            <circle cx="8" cy="9" r="2" fill="currentColor" />
+            <circle cx="24" cy="9" r="2" fill="currentColor" />
+          </svg>
+        </span>
+        <h2 class="login-title">تسجيل الدخول</h2>
+        <p class="login-sub">سجّل دخولك عشان تشوف اللوحة والبيانات الخاصة بصلاحيتك.</p>
+        <label class="login-field">
+          <span>اسم المستخدم</span>
+          <input id="loginUsername" type="text" autocomplete="username" required />
+        </label>
+        <label class="login-field">
+          <span>كلمة السر</span>
+          <input id="loginPassword" type="password" autocomplete="current-password" required />
+        </label>
+        <p class="login-error" id="loginError" hidden></p>
+        <button class="ask-button login-submit" type="submit"><span>دخول</span><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 9h11M9 4l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <p class="login-hint">حسابات الديمو: exec · hr · finance · affairs — كلمة السر: demo1234</p>
+      </form>
     </div>
   </body>
 </html>
