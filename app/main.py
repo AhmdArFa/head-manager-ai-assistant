@@ -248,6 +248,7 @@ def create_app(
             request.question.strip(),
             principal.role,
             session_id=session_id(request.session_id, principal.actor),
+            actor=principal.actor,
         )
 
     @application.get("/api/v1/conversation", tags=["assistant"])

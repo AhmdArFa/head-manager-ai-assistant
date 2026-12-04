@@ -64,18 +64,22 @@ class ChiefOrchestrator:
         question: str,
         role: Role | None = None,
         session_id: str | None = None,
+        actor: str | None = None,
     ) -> AskResponse:
         t0 = time.monotonic()
         role = role or SQLITE_ROLES["executive"]
         history = self.memory.format_history(session_id, role.name) if session_id else ""
+        # Ownership (schedules, approvals, their notifications) keys on the stable
+        # caller identity, never the ephemeral chat session used for memory.
+        owner = actor or session_id or "default"
 
         if self.scheduler is not None:
-            scheduled = self.scheduler.create_from_text(question, actor=session_id or "default", role=role)
+            scheduled = self.scheduler.create_from_text(question, actor=owner, role=role)
             if scheduled is not None:
                 response = self._run_schedule_created(question, role, scheduled)
                 return self._finalize(response, role, session_id, t0)
         if self.approval_agent.looks_like_approval(question):
-            response = self._run_approval(question, role, session_id or "default")
+            response = self._run_approval(question, role, owner)
             return self._finalize(response, role, session_id, t0)
         if self.report_agent.looks_like_report_request(question) or self._is_report_followup(question, role, session_id):
             report_response = self._run_report(question, role)
