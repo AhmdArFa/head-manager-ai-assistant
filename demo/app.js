@@ -219,6 +219,7 @@ function applyLanguage(lang, { persist = true, reload = true } = {}) {
   if (langToggle) langToggle.textContent = currentLang === "ar" ? "EN" : "ع";
   applyDataSourceLabels();
   renderChip();
+  checkApi();
   const scheme = colorSchemeMeta ? colorSchemeMeta.content : "light dark";
   updateThemeUI(scheme);
   if (reload) loadDashboard();
