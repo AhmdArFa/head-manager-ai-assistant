@@ -129,10 +129,10 @@ class UserStore:
 # tests). Same password for all four; the point is showing the login flow and
 # the per-role panels, not protecting synthetic data.
 DEMO_USERS = (
-    ("exec", "executive", "الإدارة التنفيذية"),
-    ("hr", "hr", "الموارد البشرية"),
-    ("finance", "finance", "المالية"),
-    ("affairs", "employee_affairs", "شؤون الموظفين"),
+    ("exec", "executive", "المدير التنفيذي"),
+    ("hr", "hr", "مدير الموارد البشرية"),
+    ("finance", "finance", "مدير المالية"),
+    ("affairs", "employee_affairs", "مدير شؤون الموظفين"),
 )
 DEMO_PASSWORD = "demo1234"
 

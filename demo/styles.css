@@ -285,9 +285,9 @@ kbd { border: 1px solid var(--line); border-radius: 4px; background: var(--surfa
 .dashboard-panel {
   margin: 18px 0;
   padding: 18px;
-  border: 1px solid var(--border, #d8dce2);
+  border: 1px solid var(--line, #d8dce2);
   border-radius: 14px;
-  background: var(--panel-bg, #fff);
+  background: var(--card-bg, #fff);
 }
 .dashboard-head {
   display: flex;
@@ -299,7 +299,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; background: var(--surfa
 .dashboard-refresh {
   padding: 6px 14px;
   border-radius: 8px;
-  border: 1px solid var(--border, #d8dce2);
+  border: 1px solid var(--line, #d8dce2);
   background: transparent;
   color: inherit;
   cursor: pointer;
@@ -332,7 +332,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; background: var(--surfa
   gap: 12px;
 }
 .dash-card {
-  border: 1px solid var(--border, #d8dce2);
+  border: 1px solid var(--line, #d8dce2);
   border-radius: 12px;
   padding: 12px 14px;
   background: var(--card-bg, transparent);
@@ -362,12 +362,14 @@ kbd { border: 1px solid var(--line); border-radius: 4px; background: var(--surfa
 .apikey-input { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--input-bg); color: var(--ink); font-size: 13px; max-width: 150px; }
 .apikey-input::placeholder { color: var(--muted); }
 .user-chip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); padding: 5px 12px; font-size: 12px; color: var(--ink); }
+.user-chip[hidden] { display: none; }
 .user-chip-dot { width: 7px; height: 7px; border-radius: 50%; background: #47b78a; }
 .logout-button { border: 0; background: transparent; color: var(--accent-dark); font-size: 12px; font-weight: 600; cursor: pointer; padding: 0; }
 .logout-button:hover { text-decoration: underline; }
 
 /* Login screen */
 .login-overlay { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--canvas); padding: 20px; }
+.login-overlay[hidden] { display: none; }
 .login-card { display: flex; flex-direction: column; gap: 13px; width: min(400px, 100%); border: 1px solid var(--border-subtle); border-radius: 16px; background: var(--card-bg); box-shadow: var(--shadow); padding: 30px 28px 24px; }
 .login-mark { align-self: center; }
 .login-title { margin: 0; text-align: center; font-size: 21px; color: var(--ink-heading); }
