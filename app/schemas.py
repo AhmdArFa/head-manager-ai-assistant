@@ -60,12 +60,24 @@ class HeadlineStat(BaseModel):
     value: float | int | str
 
 
+class PanelChart(BaseModel):
+    """A chart on a role panel: labels and values from one role-scoped query."""
+    key: str
+    title: str
+    kind: Literal["bar"] = "bar"
+    labels: list[str] = Field(default_factory=list)
+    values: list[float] = Field(default_factory=list)
+    unit: str = ""
+    source: SourceEvidence | None = None
+
+
 class RolePanel(BaseModel):
-    """The per-role panel: title, role label and headline numbers for its owner."""
+    """The per-role panel: title, role label, headline numbers and charts for its owner."""
     key: str
     title: str
     role_label: str
     headline: list[HeadlineStat] = Field(default_factory=list)
+    charts: list[PanelChart] = Field(default_factory=list)
 
 
 class DashboardResponse(BaseModel):

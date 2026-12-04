@@ -27,54 +27,196 @@ function setApiState(online, health = null) {
   apiIndicator.classList.toggle("is-online", online);
   apiIndicator.classList.toggle("is-offline", !online);
   if (!online) {
-    apiStatus.textContent = "API unavailable";
+    apiStatus.textContent = t("api_offline");
     return;
   }
   if (health && health.backend) {
     const dbLabel = health.backend === "mssql" ? "4S MSSQL" : "SQLite";
     const llmLabel = health.llm_model ? ` · ${health.llm_model}` : "";
-    apiStatus.textContent = `API online · ${dbLabel}${llmLabel}`;
+    apiStatus.textContent = `${t("api_online")} · ${dbLabel}${llmLabel}`;
     const dsTitle = document.querySelector(".dataset-card strong");
     const dsSub = document.querySelector(".dataset-card small");
     if (dsTitle) dsTitle.textContent = health.backend === "mssql" ? "4S ERP & CRM" : "SQLite Demo DB";
     if (dsSub) dsSub.textContent = health.backend === "mssql" ? "Live SQL Server · read-only" : "Local sandbox · read-only";
   } else {
-    apiStatus.textContent = "API online";
+    apiStatus.textContent = t("api_online");
   }
 }
 
 // Labels must say where the answers actually come from. The API reports its
 // real backend on /health; the page defaults to the synthetic SQLite demo and
 // only shows 4S wording when the backend is a live SQL Server connection.
-const DATA_SOURCE_LABELS = {
-  sqlite: {
-    datasetTitle: "Synthetic demo data",
-    datasetSubtitle: "SQLite · read-only",
-    dataSourceLabel: "Local demo database (SQLite)",
-    capNote: "Synthetic demo data · Read-only",
-    honestyNote: "استعلامات مفحوصة على قاعدة بيانات تجريبية (SQLite) بصلاحية قراءة فقط (Read-only).",
-    composerDisclaimer: "هذا المساعد بيجاوب من بيانات تجريبية محلية (SQLite) بصلاحية قراءة فقط، ومفيش اتصال مباشر بأنظمة 4S في وضع العرض ده.",
-    assistantSource: "بيانات تجريبية محلية (SQLite) - وضع العرض التجريبي",
+// --- Interface language (Arabic RTL default / English LTR) -------------------
+
+const I18N = {
+  ar: {
+    workspace: "Workspace", data_assistant: "Data assistant", logout: "خروج",
+    access_key_ph: "Access key (role)", new_question: "سؤال جديد", sidebar_label: "DEEP EXECUTIVE Q&A",
+    dataset_title: "Synthetic demo data", dataset_subtitle: "SQLite · read-only",
+    theme_dark: "الوضع النهاري", theme_light: "الوضع الليلي", read_only: "للقراءة فقط",
+    eyebrow: "GROUNDED COMPANY Q&A",
+    hero_title: "اسأل عن بيانات<br class=\"desktop-break\" /> شركتك.",
+    hero_sub: "إجابة واضحة مدعومة بقاعدة البيانات التجريبية، مع مصدر البيانات وأثر التنفيذ أمامك.",
+    badge_title: "Orchestrator → Data Agent", badge_sub: "Reviewed query catalog",
+    cap_reviewed: "استعلامات مفحوصة", cap_readonly: "قاعدة بيانات للقراءة فقط", cap_trace: "الأدلة + أثر التنفيذ",
+    role_panel_kicker: "ROLE PANEL", refresh: "تحديث",
+    welcome_kicker: "EXECUTIVE DASHBOARD Q&A", welcome_title: "أسئلة Head Manager",
+    honesty_note: "استعلامات مفحوصة على قاعدة بيانات تجريبية (SQLite) بصلاحية قراءة فقط (Read-only).",
+    question_ph: "اسأل عن الموظفين، الأقسام، المهام، أو سياسات الشركة…",
+    composer_hint: "<kbd>Enter</kbd> للسؤال <span>·</span> <kbd>Shift + Enter</kbd> لسطر جديد",
+    ask_button: "اسأل المساعد", 
+    disclaimer: "هذا المساعد بيجاوب من بيانات تجريبية محلية (SQLite) بصلاحية قراءة فقط، ومفيش اتصال مباشر بأنظمة 4S في وضع العرض ده.",
+    login_title: "تسجيل الدخول", login_sub: "سجّل دخولك عشان تشوف اللوحة والبيانات الخاصة بصلاحيتك.",
+    login_username: "اسم المستخدم", login_password: "كلمة السر", login_submit: "دخول",
+    login_hint: "حسابات الديمو: exec · hr · finance · affairs — كلمة السر: demo1234",
+    notif_aria: "الإشعارات", notif_title: "الإشعارات", notif_read_all: "قراءة الكل",
+    notif_empty: "مفيش إشعارات لسه.", notif_failed: "مش قادر يحمّل الإشعارات دلوقتي.",
+    upload: "رفع مستند", upload_title: "رفع مستند سياسة (PDF/TXT/MD)",
+    upload_done: "تم فهرسة المستند وبقى متاح للأسئلة.", upload_failed: "رفع المستند فشل.",
+    dash_updated: "آخر تحديث", dash_role: "الصلاحية",
+    dash_need_key: "سجّل دخولك أو ادخل مفتاح الوصول فوق عشان تشوف اللوحة الخاصة بصلاحيتك.",
+    dash_unavailable: "الملخص اليومي مش متاح دلوقتي.", dash_error: "مش قادر يوصل للـ API عشان يحمّل الملخص اليومي.",
+    dash_more: "أكثر", api_online: "API متصل", api_offline: "API غير متاح",
+    "prompt.debts_total": "إجمالي المديونيات المستحقة", "prompt.top_debtors": "أعلى العملاء مديونية",
+    "prompt.headcount_dist": "توزيع القوة العاملة للأقسام", "prompt.penalties": "الجزاءات والمخالفات الإدارية",
+    "prompt.tickets_by_dept": "شكاوى وتذاكر الأقسام", "prompt.sales_orders": "أحدث أوامر البيع (Sales)",
+    "prompt.headcount": "إجمالي الموظفين (Headcount)", "prompt.customers": "قاعدة العملاء (Customers)",
+    "prompt.leads": "العملاء المحتملين (Leads)", "prompt.open_tickets": "التذاكر المفتوحة (Tickets)",
+    "prompt.dept_report": "تقرير عن قسم (Report)",
+    "starter.debts.t": "إجمالي مديونيات العملاء", "starter.debts.s": "إجمالي مديونيات العملاء كام؟",
+    "starter.top_debtors.t": "كبار العملاء المدينين", "starter.top_debtors.s": "مين أعلى العملاء مديونية للشركة؟",
+    "starter.headcount.t": "توزيع القوة العاملة", "starter.headcount.s": "توزيع الموظفين على الأقسام إيه؟",
+    "starter.penalties.t": "الجزاءات والمخالفات الإدارية", "starter.penalties.s": "سجل الجزاءات والمخالفات الإدارية",
+    "starter.tickets.t": "شكاوى وتذاكر الأقسام", "starter.tickets.s": "توزيع الشكاوى والتذاكر على الأقسام",
+    "starter.sales.t": "حركة أوامر البيع", "starter.sales.s": "آخر أوامر البيع المسجلة إيه؟",
+    "starter.leads.t": "الفرص والعملاء المحتملين", "starter.leads.s": "مين العملاء المحتملين الجدد (Leads)؟",
+    "starter.open_tickets.t": "التذاكر المفتوحة", "starter.open_tickets.s": "ما هي التذاكر والشكاوى المفتوحة؟",
   },
-  mssql: {
-    datasetTitle: "4S ERP & CRM",
-    datasetSubtitle: "SQL Server · read-only",
-    dataSourceLabel: "Connected to 4S SQL Server",
-    capNote: "4S SQL Server · Read-only",
-    honestyNote: "استعلامات مفحوصة ومباشرة على قاعدة بيانات 4S بصلاحية قراءة فقط (Read-only).",
-    composerDisclaimer: "هذا المساعد متصل مباشرة بقاعدة بيانات 4S ERP & CRM بصلاحية قراءة آمنة فقط (Read-Only).",
-    assistantSource: "بيانات مباشرة من نظام 4S ERP & CRM",
+  en: {
+    workspace: "Workspace", data_assistant: "Data assistant", logout: "Log out",
+    access_key_ph: "Access key (role)", new_question: "New question", sidebar_label: "DEEP EXECUTIVE Q&A",
+    dataset_title: "Synthetic demo data", dataset_subtitle: "SQLite · read-only",
+    theme_dark: "Light mode", theme_light: "Dark mode", read_only: "Read only",
+    eyebrow: "GROUNDED COMPANY Q&A",
+    hero_title: "Ask about your<br class=\"desktop-break\" /> company data.",
+    hero_sub: "Get a clear answer backed by the demo database, with the data source and execution trace in view.",
+    badge_title: "Orchestrator → Data Agent", badge_sub: "Reviewed query catalog",
+    cap_reviewed: "Reviewed queries", cap_readonly: "Read-only database", cap_trace: "Evidence + execution trace",
+    role_panel_kicker: "ROLE PANEL", refresh: "Refresh",
+    welcome_kicker: "EXECUTIVE DASHBOARD Q&A", welcome_title: "Head Manager Questions",
+    honesty_note: "Reviewed queries on a synthetic demo database (SQLite), read-only.",
+    question_ph: "Ask about employees, departments, tasks, or company policies…",
+    composer_hint: "<kbd>Enter</kbd> to ask <span>·</span> <kbd>Shift + Enter</kbd> for a new line",
+    ask_button: "Ask assistant",
+    disclaimer: "This assistant answers from a local demo database (SQLite) with read-only access; no live connection to 4S systems in demo mode.",
+    login_title: "Sign in", login_sub: "Sign in to see the dashboard and the data for your role.",
+    login_username: "Username", login_password: "Password", login_submit: "Sign in",
+    login_hint: "Demo accounts: exec · hr · finance · affairs — password: demo1234",
+    notif_aria: "Notifications", notif_title: "Notifications", notif_read_all: "Mark all read",
+    notif_empty: "No notifications yet.", notif_failed: "Could not load notifications right now.",
+    upload: "Upload doc", upload_title: "Upload a policy document (PDF/TXT/MD)",
+    upload_done: "Document indexed; it is now answerable.", upload_failed: "Document upload failed.",
+    dash_updated: "Last updated", dash_role: "Role",
+    dash_need_key: "Sign in or enter an access key above to see your role panel.",
+    dash_unavailable: "The daily brief is unavailable right now.", dash_error: "Could not reach the API to load the daily brief.",
+    dash_more: "more", api_online: "API online", api_offline: "API unavailable",
+    "prompt.debts_total": "Total outstanding receivables", "prompt.top_debtors": "Top debtors",
+    "prompt.headcount_dist": "Workforce by department", "prompt.penalties": "Penalties & violations",
+    "prompt.tickets_by_dept": "Tickets by department", "prompt.sales_orders": "Latest sales orders",
+    "prompt.headcount": "Total headcount", "prompt.customers": "Customers base",
+    "prompt.leads": "New leads", "prompt.open_tickets": "Open tickets",
+    "prompt.dept_report": "Department report",
+    "starter.debts.t": "Total receivables", "starter.debts.s": "What is the total customer debt?",
+    "starter.top_debtors.t": "Top debtors", "starter.top_debtors.s": "Who owes the company the most?",
+    "starter.headcount.t": "Workforce distribution", "starter.headcount.s": "How are employees split by department?",
+    "starter.penalties.t": "Penalties & violations", "starter.penalties.s": "Administrative penalties record",
+    "starter.tickets.t": "Tickets by department", "starter.tickets.s": "Tickets and complaints by department",
+    "starter.sales.t": "Sales orders", "starter.sales.s": "What are the latest sales orders?",
+    "starter.leads.t": "Leads", "starter.leads.s": "Who are the new leads?",
+    "starter.open_tickets.t": "Open tickets", "starter.open_tickets.s": "What tickets are still open?",
   },
 };
 
-let currentDataSourceLabels = DATA_SOURCE_LABELS.sqlite;
+let currentLang = "ar";
+try { currentLang = localStorage.getItem("hm_lang") === "en" ? "en" : "ar"; } catch (_) {}
 
-function applyDataSourceLabels(backend) {
-  currentDataSourceLabels = DATA_SOURCE_LABELS[backend] || DATA_SOURCE_LABELS.sqlite;
+function t(key) {
+  return (I18N[currentLang] && I18N[currentLang][key]) || I18N.ar[key] || key;
+}
+
+const DATA_SOURCE_LABELS = {
+  sqlite: {
+    ar: {
+      datasetTitle: "Synthetic demo data",
+      datasetSubtitle: "SQLite · read-only",
+      dataSourceLabel: "Local demo database (SQLite)",
+      capNote: "Synthetic demo data · Read-only",
+      honestyNote: "استعلامات مفحوصة على قاعدة بيانات تجريبية (SQLite) بصلاحية قراءة فقط (Read-only).",
+      composerDisclaimer: "هذا المساعد بيجاوب من بيانات تجريبية محلية (SQLite) بصلاحية قراءة فقط، ومفيش اتصال مباشر بأنظمة 4S في وضع العرض ده.",
+      assistantSource: "بيانات تجريبية محلية (SQLite) - وضع العرض التجريبي",
+    },
+    en: {
+      datasetTitle: "Synthetic demo data",
+      datasetSubtitle: "SQLite · read-only",
+      dataSourceLabel: "Local demo database (SQLite)",
+      capNote: "Synthetic demo data · Read-only",
+      honestyNote: "Reviewed queries on a synthetic demo database (SQLite), read-only.",
+      composerDisclaimer: "This assistant answers from a local demo database (SQLite) with read-only access; no live connection to 4S systems in demo mode.",
+      assistantSource: "Local demo data (SQLite) - demo mode",
+    },
+  },
+  mssql: {
+    ar: {
+      datasetTitle: "4S ERP & CRM",
+      datasetSubtitle: "SQL Server · read-only",
+      dataSourceLabel: "Connected to 4S SQL Server",
+      capNote: "4S SQL Server · Read-only",
+      honestyNote: "استعلامات مفحوصة ومباشرة على قاعدة بيانات 4S بصلاحية قراءة فقط (Read-only).",
+      composerDisclaimer: "هذا المساعد متصل مباشرة بقاعدة بيانات 4S ERP & CRM بصلاحية قراءة آمنة فقط (Read-Only).",
+      assistantSource: "بيانات مباشرة من نظام 4S ERP & CRM",
+    },
+    en: {
+      datasetTitle: "4S ERP & CRM",
+      datasetSubtitle: "SQL Server · read-only",
+      dataSourceLabel: "Connected to 4S SQL Server",
+      capNote: "4S SQL Server · Read-only",
+      honestyNote: "Reviewed live queries on the 4S database, read-only.",
+      composerDisclaimer: "This assistant is connected live to the 4S ERP & CRM database with safe read-only access.",
+      assistantSource: "Live data from 4S ERP & CRM",
+    },
+  },
+};
+
+let currentBackend = "sqlite";
+let currentDataSourceLabels = DATA_SOURCE_LABELS.sqlite[currentLang] || DATA_SOURCE_LABELS.sqlite.ar;
+
+function applyDataSourceLabels() {
+  const backendLabels = DATA_SOURCE_LABELS[currentBackend] || DATA_SOURCE_LABELS.sqlite;
+  currentDataSourceLabels = backendLabels[currentLang] || backendLabels.ar;
   for (const [id, text] of Object.entries(currentDataSourceLabels)) {
     const element = document.getElementById(id);
     if (element) element.textContent = text;
   }
+}
+
+function applyLanguage(lang, { persist = true, reload = true } = {}) {
+  currentLang = lang === "en" ? "en" : "ar";
+  if (persist) {
+    try { localStorage.setItem("hm_lang", currentLang); } catch (_) {}
+  }
+  document.documentElement.setAttribute("lang", currentLang);
+  document.documentElement.setAttribute("dir", currentLang === "ar" ? "rtl" : "ltr");
+  document.querySelectorAll("[data-i18n]").forEach((el) => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-html]").forEach((el) => { el.innerHTML = t(el.dataset.i18nHtml); });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => { el.title = t(el.dataset.i18nTitle); });
+  document.querySelectorAll("[data-i18n-aria]").forEach((el) => { el.setAttribute("aria-label", t(el.dataset.i18nAria)); });
+  const langToggle = document.getElementById("langToggle");
+  if (langToggle) langToggle.textContent = currentLang === "ar" ? "EN" : "ع";
+  applyDataSourceLabels();
+  const scheme = colorSchemeMeta ? colorSchemeMeta.content : "light dark";
+  updateThemeUI(scheme);
+  if (reload) loadDashboard();
 }
 
 async function checkApi() {
@@ -83,7 +225,8 @@ async function checkApi() {
     if (!response.ok) throw new Error("health check failed");
     const body = await response.json();
     setApiState(body.status === "ok", body);
-    applyDataSourceLabels(body.backend);
+    currentBackend = body.backend;
+    applyDataSourceLabels();
   } catch (_error) {
     setApiState(false);
   }
@@ -121,7 +264,10 @@ function hideLogin() {
   if (loginOverlay) loginOverlay.hidden = true;
 }
 
+let currentRole = null;
+
 function applyIdentity(me) {
+  currentRole = me.role || null;
   if (!userChip) return;
   if (me.auth === "session" && me.display_name) {
     userChip.hidden = false;
@@ -224,7 +370,9 @@ function humanize(value) {
 
 function formatGeneratedAt(iso) {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
+  if (Number.isNaN(date.getTime())) return iso;
+  const locale = (typeof currentLang !== "undefined" && currentLang === "en") ? "en-GB" : "ar-EG";
+  return date.toLocaleString(locale, { dateStyle: "short", timeStyle: "short" });
 }
 
 function formatCellValue(value) {
@@ -545,7 +693,7 @@ function updateThemeUI(scheme) {
   const isDark = scheme === "dark" || (scheme === "light dark" && isSystemDark);
   document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
   if (themeLabel) {
-    themeLabel.textContent = isDark ? "Light mode" : "Dark mode";
+    themeLabel.textContent = isDark ? t("theme_dark") : t("theme_light");
   }
 }
 
@@ -624,28 +772,49 @@ async function loadDashboard() {
   const grid = document.getElementById("dashboardGrid");
   const note = document.getElementById("dashboardNote");
   const headline = document.getElementById("dashboardHeadline");
+  const chartsRow = document.getElementById("dashboardCharts");
   const title = document.getElementById("dashboardTitle");
   if (!grid) return;
   try {
-    const response = await fetch("/api/v1/dashboard", { headers: { Accept: "application/json", ...authHeaders() } });
+    const response = await fetch(`/api/v1/dashboard?lang=${currentLang}`, { headers: { Accept: "application/json", ...authHeaders() } });
     if (!response.ok) {
       if (response.status === 401) checkAuth();
-      note.textContent = response.status === 401
-        ? "ادخل مفتاح الوصول (Access key) فوق عشان تشوف اللوحة الخاصة بصلاحيتك."
-        : "الملخص اليومي مش متاح دلوقتي.";
+      note.textContent = response.status === 401 ? t("dash_need_key") : t("dash_unavailable");
       return;
     }
     const body = await response.json();
     const panel = body.panel || null;
     if (title && panel && panel.title) title.textContent = panel.title;
-    note.textContent = `آخر تحديث: ${formatGeneratedAt(body.generated_at)} · الصلاحية: ${(panel && panel.role_label) || ROLE_LABELS[body.role] || body.role}`;
+    note.textContent = `${t("dash_updated")}: ${formatGeneratedAt(body.generated_at)} · ${t("dash_role")}: ${(panel && panel.role_label) || ROLE_LABELS[body.role] || body.role}`;
     if (headline) {
       headline.replaceChildren(...((panel && panel.headline) || []).map(renderHeadlineStat));
     }
+    if (chartsRow) {
+      chartsRow.replaceChildren(...((panel && panel.charts) || []).map(renderPanelChart));
+    }
     grid.replaceChildren(...body.sections.map(renderDashboardCard));
   } catch (_error) {
-    note.textContent = "مش قادر يوصل للـ API عشان يحمّل الملخص اليومي.";
+    note.textContent = t("dash_error");
   }
+}
+
+function renderPanelChart(chart) {
+  const card = node("div", "chart-card");
+  card.append(node("div", "chart-title", chart.title));
+  const max = Math.max(...chart.values.map((v) => Number(v) || 0), 1);
+  chart.labels.forEach((label, i) => {
+    const value = Number(chart.values[i]) || 0;
+    const row = node("div", "chart-row");
+    row.append(node("span", "chart-label", label));
+    const track = node("span", "chart-bar-track");
+    const fill = node("span", "chart-bar-fill");
+    fill.style.width = `${Math.max(3, Math.round((value / max) * 100))}%`;
+    track.append(fill);
+    row.append(track);
+    row.append(node("span", "chart-value", `${formatStatValue(value)}${chart.unit ? " " + chart.unit : ""}`));
+    card.append(row);
+  });
+  return card;
 }
 
 function renderDashboardCard(section) {
@@ -662,7 +831,7 @@ function renderDashboardCard(section) {
       list.append(item);
     });
     if (section.rows.length > 6) {
-      list.append(node("li", "dash-more", `+${section.rows.length - 6} أكثر`));
+      list.append(node("li", "dash-more", `+${section.rows.length - 6} ${t("dash_more")}`));
     }
     card.append(list);
   }
@@ -674,9 +843,125 @@ if (dashboardRefresh) dashboardRefresh.addEventListener("click", loadDashboard);
 const apiKeyInput = document.getElementById("apiKeyInput");
 if (apiKeyInput) apiKeyInput.addEventListener("change", loadDashboard);
 
+// --- Notifications bell ------------------------------------------------------
+
+const bellButton = document.getElementById("bellButton");
+const bellBadge = document.getElementById("bellBadge");
+const notifDropdown = document.getElementById("notifDropdown");
+const notifList = document.getElementById("notifList");
+const notifReadAll = document.getElementById("notifReadAll");
+
+function updateBellBadge(unread) {
+  if (!bellBadge) return;
+  bellBadge.hidden = !unread;
+  bellBadge.textContent = unread > 99 ? "99+" : String(unread);
+}
+
+async function loadNotifications() {
+  if (!bellButton) return;
+  try {
+    const response = await fetch("/api/v1/notifications", { headers: { Accept: "application/json", ...authHeaders() } });
+    if (!response.ok) return; // logged out or key mode without session - stay quiet
+    const body = await response.json();
+    updateBellBadge(body.unread || 0);
+    renderNotifications(body.notifications || []);
+  } catch (_) { /* badge stays as-is */ }
+}
+
+function renderNotifications(items) {
+  if (!notifList) return;
+  if (!items.length) {
+    notifList.replaceChildren(node("p", "notif-empty", t("notif_empty")));
+    return;
+  }
+  notifList.replaceChildren(...items.map((item) => {
+    const row = node("button", `notif-item${item.read ? "" : " is-unread"}`);
+    row.type = "button";
+    row.append(node("strong", "", item.title));
+    row.append(node("small", "", item.body));
+    row.append(node("time", "", formatGeneratedAt(item.created_at)));
+    row.addEventListener("click", async () => {
+      try {
+        await fetch(`/api/v1/notifications/${item.id}/read`, { method: "POST", headers: authHeaders() });
+      } catch (_) {}
+      loadNotifications();
+    });
+    return row;
+  }));
+}
+
+if (bellButton && notifDropdown) {
+  bellButton.addEventListener("click", () => {
+    notifDropdown.hidden = !notifDropdown.hidden;
+    if (!notifDropdown.hidden) loadNotifications();
+  });
+  document.addEventListener("click", (event) => {
+    if (!notifDropdown.hidden && !event.target.closest(".bell-wrap")) notifDropdown.hidden = true;
+  });
+}
+if (notifReadAll) {
+  notifReadAll.addEventListener("click", async () => {
+    try {
+      await fetch("/api/v1/notifications/read-all", { method: "POST", headers: authHeaders() });
+    } catch (_) {}
+    loadNotifications();
+  });
+}
+
+// --- Document upload ---------------------------------------------------------
+
+const uploadButton = document.getElementById("uploadButton");
+const uploadInput = document.getElementById("uploadInput");
+
+function showToast(message, ok = true) {
+  const toast = node("div", `toast${ok ? "" : " toast-error"}`, message);
+  document.body.append(toast);
+  setTimeout(() => toast.classList.add("is-visible"), 10);
+  setTimeout(() => { toast.classList.remove("is-visible"); setTimeout(() => toast.remove(), 300); }, 3500);
+}
+
+if (uploadButton && uploadInput) {
+  uploadButton.addEventListener("click", () => uploadInput.click());
+  uploadInput.addEventListener("change", async () => {
+    const file = uploadInput.files && uploadInput.files[0];
+    uploadInput.value = "";
+    if (!file) return;
+    const roleScopes = { finance: "finance", hr: "hr", employee_affairs: "hr", executive: "all" };
+    const scope = roleScopes[currentRole] || "all";
+    const form = new FormData();
+    form.append("file", file);
+    form.append("scope", scope);
+    try {
+      const response = await fetch("/api/v1/documents", { method: "POST", headers: authHeaders(), body: form });
+      if (!response.ok) {
+        const body = await response.json().catch(() => ({}));
+        showToast(body.detail || t("upload_failed"), false);
+        return;
+      }
+      showToast(t("upload_done"));
+    } catch (_) {
+      showToast(t("upload_failed"), false);
+    }
+  });
+}
+
+// --- Language toggle -----------------------------------------------------------
+
+const langToggle = document.getElementById("langToggle");
+if (langToggle) {
+  langToggle.addEventListener("click", () => {
+    applyLanguage(currentLang === "ar" ? "en" : "ar");
+  });
+}
+
 initTheme();
+applyLanguage(currentLang, { persist: false, reload: false });
 checkApi();
-checkAuth().then(() => loadDashboard());
+checkAuth().then(() => {
+  loadDashboard();
+  loadNotifications();
+});
+setInterval(loadNotifications, 60000);
 
 function apiKeyHeader() {
   const input = document.getElementById("apiKeyInput");

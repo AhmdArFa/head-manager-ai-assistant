@@ -106,6 +106,11 @@ class RagAgent:
         self.composer = composer or (ComposerAgent(llm) if llm else None)
         self.chunks = load_chunks(self.docs_path)
 
+    def reload(self) -> int:
+        """Re-read the docs directory (after an upload) and return the chunk count."""
+        self.chunks = load_chunks(self.docs_path)
+        return len(self.chunks)
+
     def _visible(self, role: Role) -> list[Chunk]:
         return [c for c in self.chunks if role.can_read_document(c.scopes)]
 

@@ -54,6 +54,10 @@ class ChiefOrchestrator:
         self.report_agent = ReportAgent(self.data_agent.db)
         self.alerts = AlertManager(self.data_agent.db)
         self.approval_agent = ApprovalAgent(ApprovalStore(approvals_path or "data/approvals.db"))
+        self.scheduler = None  # wired by the app: app.schedules.ReportScheduler
+
+    def set_scheduler(self, scheduler) -> None:
+        self.scheduler = scheduler
 
     def run(
         self,
@@ -65,6 +69,11 @@ class ChiefOrchestrator:
         role = role or SQLITE_ROLES["executive"]
         history = self.memory.format_history(session_id, role.name) if session_id else ""
 
+        if self.scheduler is not None:
+            scheduled = self.scheduler.create_from_text(question, actor=session_id or "default", role=role)
+            if scheduled is not None:
+                response = self._run_schedule_created(question, role, scheduled)
+                return self._finalize(response, role, session_id, t0)
         if self.approval_agent.looks_like_approval(question):
             response = self._run_approval(question, role, session_id or "default")
             return self._finalize(response, role, session_id, t0)
@@ -146,6 +155,26 @@ class ChiefOrchestrator:
                 ),
             )
         return response
+
+    def _run_schedule_created(self, question: str, role: Role, scheduled: dict) -> AskResponse:
+        from app.schedules import present_schedule
+
+        shown = present_schedule(scheduled)
+        answer = (
+            f"تمام، جدولت الطلب: {scheduled['question']} - {shown['cadence_label']}.\n"
+            f"أول تقرير هيتجهز {shown['next_run_at']} وهيوصلك إشعار بيه أول ما يخلص."
+        )
+        trace = [
+            TraceStep(step="route_question", component="chief_orchestrator", status="completed",
+                      detail="Routed to report_scheduler: the question is a recurring report request."),
+            TraceStep(step="create_schedule", component="report_scheduler", status="completed",
+                      detail=f"Schedule {scheduled['id']} stored; reports build under role '{role.name}' with the report agent."),
+        ]
+        return AskResponse(
+            request_id=str(uuid4()), question=question, role=role.name, agent="report_scheduler",
+            intent="schedule_created", answer=answer,
+            data=[shown], trace=trace,
+        )
 
     def _is_report_followup(self, question: str, role: Role, session_id: str | None) -> bool:
         """A sector-only follow-up ("ولقسم المالية؟") right after a report means "the same report for that sector"."""

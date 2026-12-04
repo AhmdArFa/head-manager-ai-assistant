@@ -1,9 +1,12 @@
+import logging
+import threading
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
+from uuid import uuid4
 
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -14,10 +17,13 @@ from app.audit import AuditStore
 from app.auth import UserStore, seed_demo_users
 from app.dashboard import build_dashboard
 from app.db import configured_database_path, initialize_database, is_mssql_configured
+from app.documents import KNOWN_SCOPES, UPLOAD_SCOPES, extract_text, list_documents, save_document
 from app.exporters import ExportUnavailable, export_report
 from app.llm import OllamaClient
+from app.notifications import NotificationCenter, NotificationStore
 from app.orchestrator import ChiefOrchestrator
 from app.rbac import Role, load_api_keys, load_roles
+from app.schedules import ReportScheduler, ScheduleStore, present_schedule
 from app.schemas import (
     AskRequest,
     AskResponse,
@@ -94,6 +100,12 @@ def create_app(
     roles = load_roles(orchestrator.backend_type)
     keys = api_keys if api_keys is not None else load_api_keys()
 
+    data_dir = Path(database_path).parent if database_path is not None else configured_database_path().parent
+    notification_center = NotificationCenter(NotificationStore(data_dir / "notifications.db"))
+    schedule_store = ScheduleStore(data_dir / "schedules.db")
+    report_scheduler = ReportScheduler(schedule_store, orchestrator.report_agent, notification_center)
+    orchestrator.set_scheduler(report_scheduler)
+
     if users_path is not None:
         user_store = UserStore(users_path)
     elif database_path is not None:
@@ -142,7 +154,24 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        yield
+        # Fire due scheduled reports in the background so they land on time in
+        # the live app. Tests drive run_due() directly, so this stays lazy-safe.
+        stop = threading.Event()
+
+        def scheduler_loop() -> None:
+            while not stop.wait(30):
+                try:
+                    report_scheduler.run_due(roles)
+                except Exception:  # a broken run must never kill the app
+                    logging.getLogger("head_manager.scheduler").exception("scheduled report run failed")
+
+        thread = threading.Thread(target=scheduler_loop, name="report-scheduler", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            thread.join(timeout=2)
 
     application = FastAPI(
         title="Head Manager AI Assistant",
@@ -250,12 +279,31 @@ def create_app(
         approval = orchestrator.approval_agent.store.decide(approval_id, body.decision, principal.role.name)
         if approval is None:
             raise HTTPException(status_code=404, detail="Approval request not found")
+        decision_label = "تمت الموافقة على" if approval.status == "approved" else "اترفض"
+        notification_center.notify(
+            kind="approval_decided",
+            title=f"{decision_label} طلبك",
+            body=f"{approval.id}: {approval.summary} - القرار: {approval.status} بواسطة {ROLE_LABELS.get(approval.decided_by or '', approval.decided_by)}",
+            audience_actor=approval.requester,
+            ref=f"approval:{approval.id}:{approval.status}",
+        )
         return present_approval(approval)
 
     @application.get("/api/v1/alerts", tags=["alerts"])
     def alerts(principal: Principal = Depends(current_principal)):
+        from datetime import date
+
         sid = session_id(None, principal.actor)
         fired = orchestrator.alerts.evaluate(principal.role, sid)
+        today = date.today().isoformat()
+        for alert in fired:
+            notification_center.notify(
+                kind="alert",
+                title=f"تنبيه: {alert.title}",
+                body=alert.detail,
+                audience_actor=sid,
+                ref=f"alert:{sid}:{alert.rule_id}:{today}",
+            )
         return {"count": len(fired), "alerts": [a.__dict__ for a in fired],
                 "subscriptions": orchestrator.alerts.subscriptions(sid),
                 "available_rules": orchestrator.alerts.catalog()}
@@ -287,12 +335,116 @@ def create_app(
                         headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
     @application.get("/api/v1/dashboard", response_model=DashboardResponse, tags=["assistant"])
-    def dashboard(principal: Principal = Depends(current_principal)) -> DashboardResponse:
-        """The caller's role panel: headline numbers + sections for their scope."""
+    def dashboard(lang: Literal["ar", "en"] = "ar", principal: Principal = Depends(current_principal)) -> DashboardResponse:
+        """The caller's role panel: headline numbers + sections + charts for their scope."""
         return DashboardResponse(**build_dashboard(
             orchestrator.data_agent.db, principal.role, orchestrator.backend_type,
-            approval_store=orchestrator.approval_agent.store,
+            approval_store=orchestrator.approval_agent.store, lang=lang,
         ))
+
+    def present_notification(n) -> dict:
+        return {
+            "id": n.id, "created_at": n.created_at, "kind": n.kind, "title": n.title,
+            "body": n.body, "ref": n.ref, "read": n.read,
+        }
+
+    @application.get("/api/v1/notifications", tags=["notifications"])
+    def list_notifications(limit: int = 50, principal: Principal = Depends(current_principal)):
+        """The caller's in-app notification center (role-wide + personal)."""
+        report_scheduler.run_due(roles)  # lazy firing keeps tests and the demo honest
+        sid = session_id(None, principal.actor)
+        store = notification_center.store
+        items = store.list_for(role=principal.role.name, actor=sid, limit=limit)
+        return {
+            "count": len(items),
+            "unread": store.unread_count(role=principal.role.name, actor=sid),
+            "notifications": [present_notification(n) for n in items],
+        }
+
+    @application.post("/api/v1/notifications/{notification_id}/read", tags=["notifications"])
+    def read_notification(notification_id: str, principal: Principal = Depends(current_principal)):
+        sid = session_id(None, principal.actor)
+        if not notification_center.store.mark_read(notification_id, sid, role=principal.role.name):
+            raise HTTPException(status_code=404, detail="Notification not found")
+        return {"read": True}
+
+    @application.post("/api/v1/notifications/read-all", tags=["notifications"])
+    def read_all_notifications(principal: Principal = Depends(current_principal)):
+        sid = session_id(None, principal.actor)
+        marked = notification_center.store.mark_all_read(role=principal.role.name, actor=sid)
+        return {"marked_read": marked}
+
+    class ScheduleRequest(BaseModel):
+        question: str = Field(min_length=2, max_length=1000)
+
+    @application.post("/api/v1/schedules", tags=["schedules"])
+    def create_schedule(body: ScheduleRequest, principal: Principal = Depends(current_principal)):
+        """'ابعتلي تقرير المالية كل جمعة' -> a stored schedule under the caller's role."""
+        sid = session_id(None, principal.actor)
+        schedule = report_scheduler.create_from_text(body.question.strip(), actor=sid, role=principal.role)
+        if schedule is None:
+            raise HTTPException(
+                status_code=400,
+                detail="Could not parse a cadence or a report subject; try 'تقرير المالية كل جمعة'",
+            )
+        return present_schedule(schedule)
+
+    @application.get("/api/v1/schedules", tags=["schedules"])
+    def list_schedules(principal: Principal = Depends(current_principal)):
+        report_scheduler.run_due(roles)
+        sid = session_id(None, principal.actor)
+        schedules = schedule_store.list_for(sid)
+        reports = schedule_store.reports_for(sid)
+        return {
+            "count": len(schedules),
+            "schedules": [present_schedule(s) for s in schedules],
+            "reports": [
+                {"id": r["id"], "schedule_id": r["schedule_id"], "question": r["question"],
+                 "generated_at": r["generated_at"], "answer": r["answer"]}
+                for r in reports
+            ],
+        }
+
+    @application.delete("/api/v1/schedules/{schedule_id}", tags=["schedules"])
+    def cancel_schedule(schedule_id: str, principal: Principal = Depends(current_principal)):
+        sid = session_id(None, principal.actor)
+        if not schedule_store.cancel(schedule_id, actor=sid):
+            raise HTTPException(status_code=404, detail="Schedule not found")
+        return {"cancelled": True}
+
+    @application.post("/api/v1/documents", tags=["documents"])
+    async def upload_document(
+        file: UploadFile = File(...),
+        scope: str = Form(default="all"),
+        principal: Principal = Depends(current_principal),
+    ):
+        """Upload a policy document (.txt/.md/.pdf); indexed and answerable immediately."""
+        scope = scope.strip().casefold()
+        allowed = UPLOAD_SCOPES.get(principal.role.name, ("all",))
+        if scope not in KNOWN_SCOPES or scope not in allowed:
+            raise HTTPException(status_code=403, detail=f"Your role may publish scopes: {', '.join(allowed)}")
+        content = await file.read()
+        try:
+            text = extract_text(file.filename or "document", content)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        target = save_document(orchestrator.rag_agent.docs_path, filename=file.filename or "document",
+                               text=text, scope=scope)
+        chunks = orchestrator.rag_agent.reload()
+        orchestrator.audit_store.record_event(
+            request_id=str(uuid4()), role=principal.role.name, agent="documents", intent="upload",
+            question=f"upload {target.name} (scope: {scope})", sql=None, row_count=chunks,
+            duration_ms=0, status="ok",
+        )
+        return {"name": target.name, "scope": scope, "chunks_total": chunks,
+                "message": "Document indexed; it is answerable now through policy questions."}
+
+    @application.get("/api/v1/documents", tags=["documents"])
+    def documents(principal: Principal = Depends(current_principal)):
+        """The documents this role may read (same scoping as RAG retrieval)."""
+        all_docs = list_documents(orchestrator.rag_agent.docs_path)
+        visible = [d for d in all_docs if principal.role.can_read_document(tuple(s.casefold() for s in d["scopes"]))]
+        return {"count": len(visible), "documents": visible}
 
     @application.get("/api/v1/whoami", response_model=WhoAmIResponse, tags=["system"])
     def whoami(principal: Principal = Depends(current_principal)) -> WhoAmIResponse:

@@ -35,76 +35,92 @@
 
         <button class="new-question" id="newQuestion" type="button">
           <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" /></svg>
-          <span>New question</span>
+          <span data-i18n="new_question">New question</span>
           <span class="shortcut">↵</span>
         </button>
 
         <div class="sidebar-section">
-          <p class="sidebar-label">DEEP EXECUTIVE Q&amp;A</p>
+          <p class="sidebar-label" data-i18n="sidebar_label">DEEP EXECUTIVE Q&amp;A</p>
           <button class="prompt-link" data-question="إجمالي مديونيات العملاء كام؟" type="button">
             <span class="prompt-glyph project-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="3" y="4" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 10h6M10 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
-            <span>إجمالي المديونيات المستحقة</span>
+            <span data-i18n="prompt.debts_total">إجمالي المديونيات المستحقة</span>
           </button>
           <button class="prompt-link" data-question="مين أعلى العملاء مديونية؟" type="button">
             <span class="prompt-glyph task-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M4 16h12M4 12l4-4 3 3 5-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span>أعلى العملاء مديونية</span>
+            <span data-i18n="prompt.top_debtors">أعلى العملاء مديونية</span>
           </button>
           <button class="prompt-link" data-question="توزيع الموظفين على الأقسام إيه؟" type="button">
             <span class="prompt-glyph team-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M4 16V6.5L10 3l6 3.5V16M7 16v-4h6v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-            <span>توزيع القوة العاملة للأقسام</span>
+            <span data-i18n="prompt.headcount_dist">توزيع القوة العاملة للأقسام</span>
           </button>
           <button class="prompt-link" data-question="سجل الجزاءات والمخالفات الإدارية" type="button">
             <span class="prompt-glyph task-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M10 3v10M10 16h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-            <span>الجزاءات والمخالفات الإدارية</span>
+            <span data-i18n="prompt.penalties">الجزاءات والمخالفات الإدارية</span>
           </button>
           <button class="prompt-link" data-question="توزيع الشكاوى والتذاكر على الأقسام" type="button">
             <span class="prompt-glyph project-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M6 5.5h10M6 10h10M6 14.5h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
-            <span>شكاوى وتذاكر الأقسام</span>
+            <span data-i18n="prompt.tickets_by_dept">شكاوى وتذاكر الأقسام</span>
           </button>
           <button class="prompt-link" data-question="آخر أوامر البيع المسجلة إيه؟" type="button">
             <span class="prompt-glyph team-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M3 4h14l-2 9H5L3 4zm4 12a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" stroke="currentColor" stroke-width="1.4"/></svg></span>
-            <span>أحدث أوامر البيع (Sales)</span>
+            <span data-i18n="prompt.sales_orders">أحدث أوامر البيع (Sales)</span>
           </button>
           <button class="prompt-link" data-question="كام موظف عندنا في الشركة؟" type="button">
             <span class="prompt-glyph people-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><circle cx="8" cy="6.5" r="2.5" stroke="currentColor" stroke-width="1.5"/><path d="M3.5 16v-1.2A4.5 4.5 0 0 1 8 10.3a4.5 4.5 0 0 1 4.5 4.5V16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
-            <span>إجمالي الموظفين (Headcount)</span>
+            <span data-i18n="prompt.headcount">إجمالي الموظفين (Headcount)</span>
           </button>
           <button class="prompt-link" data-question="كام عميل مسجل في السيستم؟" type="button">
             <span class="prompt-glyph team-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M16 16v-1.5A4.5 4.5 0 0 0 11.5 10h-3A4.5 4.5 0 0 0 4 14.5V16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="5.5" r="3" stroke="currentColor" stroke-width="1.5"/></svg></span>
-            <span>قاعدة العملاء (Customers)</span>
+            <span data-i18n="prompt.customers">قاعدة العملاء (Customers)</span>
           </button>
           <button class="prompt-link" data-question="مين العملاء المحتملين الجدد (Leads)؟" type="button">
             <span class="prompt-glyph project-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M10 2v4M10 14v4M2 10h4M14 10h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="10" r="3" stroke="currentColor" stroke-width="1.5"/></svg></span>
-            <span>العملاء المحتملين (Leads)</span>
+            <span data-i18n="prompt.leads">العملاء المحتملين (Leads)</span>
           </button>
           <button class="prompt-link" data-question="ما هي التذاكر والشكاوى المفتوحة؟" type="button">
             <span class="prompt-glyph task-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M6 5.5h10M6 10h10M6 14.5h10M3.5 5.5h.01M3.5 10h.01M3.5 14.5h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
-            <span>التذاكر المفتوحة (Tickets)</span>
+            <span data-i18n="prompt.open_tickets">التذاكر المفتوحة (Tickets)</span>
           </button>
           <button class="prompt-link" data-question="اعملي تقرير عن قسم الهندسة" type="button">
             <span class="prompt-glyph project-glyph" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="4" y="3" width="12" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 8h6M7 11h6M7 14h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>
-            <span>تقرير عن قسم (Report)</span>
+            <span data-i18n="prompt.dept_report">تقرير عن قسم (Report)</span>
           </button>
         </div>
 
         <div class="sidebar-spacer"></div>
         <div class="dataset-card">
           <span class="dataset-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><ellipse cx="10" cy="5" rx="6" ry="2.5" stroke="currentColor" stroke-width="1.4"/><path d="M4 5v10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5V5M4 10c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5" stroke="currentColor" stroke-width="1.4"/></svg></span>
-          <span><strong id="datasetTitle">Synthetic demo data</strong><small id="datasetSubtitle">SQLite · read-only</small></span>
+          <span><strong id="datasetTitle" data-i18n="dataset_title">Synthetic demo data</strong><small id="datasetSubtitle" data-i18n="dataset_subtitle">SQLite · read-only</small></span>
           <span class="dataset-dot" aria-label="Demo dataset"></span>
         </div>
       </aside>
 
       <main class="main-area">
         <header class="topbar">
-          <div class="breadcrumbs"><span>Workspace</span><span class="crumb-slash">/</span><strong>Data assistant</strong></div>
+          <div class="breadcrumbs"><span data-i18n="workspace">Workspace</span><span class="crumb-slash">/</span><strong data-i18n="data_assistant">Data assistant</strong></div>
           <div class="topbar-right">
             <span class="user-chip" id="userChip" hidden>
               <span class="user-chip-dot" aria-hidden="true"></span>
               <span id="userName"></span>
-              <button class="logout-button" id="logoutButton" type="button">خروج</button>
+              <button class="logout-button" id="logoutButton" type="button" data-i18n="logout">خروج</button>
             </span>
-            <input id="apiKeyInput" class="apikey-input" type="password" autocomplete="off" placeholder="Access key (role)" aria-label="Access key">
+            <input id="apiKeyInput" class="apikey-input" type="password" autocomplete="off" placeholder="Access key (role)" aria-label="Access key" data-i18n-placeholder="access_key_ph">
+            <button class="lang-toggle" id="langToggle" type="button" title="English / عربي">EN</button>
+            <span class="bell-wrap">
+              <button class="bell-button" id="bellButton" type="button" data-i18n-aria="notif_aria" aria-label="الإشعارات">
+                <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 2.5a5 5 0 0 0-5 5v3l-1.5 3h13L15 10.5v-3a5 5 0 0 0-5-5zM8 16a2 2 0 0 0 4 0" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <span class="bell-badge" id="bellBadge" hidden>0</span>
+              </button>
+              <div class="notif-dropdown" id="notifDropdown" hidden>
+                <div class="notif-head"><strong data-i18n="notif_title">الإشعارات</strong><button class="notif-read-all" id="notifReadAll" type="button" data-i18n="notif_read_all">قراءة الكل</button></div>
+                <div class="notif-list" id="notifList"></div>
+              </div>
+            </span>
+            <button class="upload-button" id="uploadButton" type="button" data-i18n-title="upload_title" title="رفع مستند سياسة (PDF/TXT/MD)">
+              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 13V4m0 0L6.5 7.5M10 4l3.5 3.5M4 15.5h12" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span data-i18n="upload">رفع مستند</span>
+            </button>
+            <input type="file" id="uploadInput" accept=".txt,.md,.pdf" hidden />
             <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle dark mode" title="تبديل الوضع الليلي / النهاري">
               <span class="theme-icon light-icon" aria-hidden="true">
                 <svg viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="4" stroke="currentColor" stroke-width="1.6"/><path d="M10 2v2.5M10 15.5V18M2 10h2.5M15.5 10H18M4.3 4.3l1.8 1.8M13.9 13.9l1.8 1.8M4.3 15.7l1.8-1.8M13.9 6.1l1.8-1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -112,83 +128,84 @@
               <span class="theme-icon dark-icon" aria-hidden="true">
                 <svg viewBox="0 0 20 20" fill="none"><path d="M17.3 12.8A7.5 7.5 0 0 1 7.2 2.7 7.5 7.5 0 1 0 17.3 12.8z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </span>
-              <span class="theme-label" id="themeLabel">Dark mode</span>
+              <span class="theme-label" id="themeLabel" data-i18n="theme_dark">Dark mode</span>
             </button>
             <span class="api-indicator" id="apiIndicator"><span class="api-dot"></span><span id="apiStatus">Checking API</span></span>
-            <span class="read-only-pill"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="7" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Read only</span>
+            <span class="read-only-pill"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="7" rx="1.5" stroke="currentColor" stroke-width="1.3"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg><span data-i18n="read_only">Read only</span></span>
           </div>
         </header>
 
         <div class="page-content">
           <section class="page-intro">
             <div class="intro-copy">
-              <span class="eyebrow"><span class="eyebrow-mark"></span> GROUNDED COMPANY Q&amp;A</span>
-              <h1>Ask about your<br class="desktop-break" /> company data.</h1>
-              <p>Get a clear answer backed by the demo database, with the data source and execution trace in view.</p>
+              <span class="eyebrow"><span class="eyebrow-mark"></span> <span data-i18n="eyebrow">GROUNDED COMPANY Q&amp;A</span></span>
+              <h1 data-i18n-html="hero_title">Ask about your<br class="desktop-break" /> company data.</h1>
+              <p data-i18n="hero_sub">Get a clear answer backed by the demo database, with the data source and execution trace in view.</p>
             </div>
             <div class="intro-badge" aria-label="Current demo architecture">
               <div class="badge-nodes"><span>Q</span><i></i><span>O</span><i></i><span>D</span></div>
-              <div class="badge-copy"><strong>Orchestrator → Data Agent</strong><small>Reviewed query catalog</small></div>
+              <div class="badge-copy"><strong data-i18n="badge_title">Orchestrator → Data Agent</strong><small data-i18n="badge_sub">Reviewed query catalog</small></div>
             </div>
           </section>
 
           <section class="capability-strip" aria-label="Demo guarantees">
-            <div><span class="cap-check">✓</span><span>Reviewed queries</span></div>
-            <div><span class="cap-check">✓</span><span>Read-only database</span></div>
-            <div><span class="cap-check">✓</span><span>Evidence + execution trace</span></div>
+            <div><span class="cap-check">✓</span><span data-i18n="cap_reviewed">Reviewed queries</span></div>
+            <div><span class="cap-check">✓</span><span data-i18n="cap_readonly">Read-only database</span></div>
+            <div><span class="cap-check">✓</span><span data-i18n="cap_trace">Evidence + execution trace</span></div>
             <span class="cap-note" id="capNote">Synthetic demo data &middot; Read-only</span>
           </section>
 
           <section class="dashboard-panel" id="dashboardPanel" aria-label="Daily brief">
             <div class="dashboard-head">
-              <div><span class="section-kicker">ROLE PANEL</span><h2 id="dashboardTitle">لوحة اليوم</h2></div>
-              <button class="dashboard-refresh" id="dashboardRefresh" type="button">تحديث</button>
+              <div><span class="section-kicker" data-i18n="role_panel_kicker">ROLE PANEL</span><h2 id="dashboardTitle">لوحة اليوم</h2></div>
+              <button class="dashboard-refresh" id="dashboardRefresh" type="button" data-i18n="refresh">تحديث</button>
             </div>
             <p class="dashboard-note" id="dashboardNote">الملخص اليومي بيتحمل من نفس البيانات التجريبية وبنفس صلاحية المفتاح المدخل.</p>
             <div class="dashboard-headline" id="dashboardHeadline"></div>
+            <div class="dashboard-charts" id="dashboardCharts"></div>
             <div class="dashboard-grid" id="dashboardGrid"></div>
           </section>
 
           <section class="welcome-panel" id="welcomePanel">
             <div class="welcome-heading">
-              <div><span class="section-kicker">EXECUTIVE DASHBOARD Q&amp;A</span><h2>Head Manager Questions</h2></div>
+              <div><span class="section-kicker" data-i18n="welcome_kicker">EXECUTIVE DASHBOARD Q&amp;A</span><h2 data-i18n="welcome_title">Head Manager Questions</h2></div>
               <span class="live-label"><span></span><span id="dataSourceLabel">Local demo database (SQLite)</span></span>
             </div>
             <div class="starter-grid">
               <button class="starter-card" data-question="إجمالي مديونيات العملاء كام؟" type="button">
                 <span class="starter-icon rose"><svg viewBox="0 0 22 22" fill="none" aria-hidden="true"><rect x="3" y="4" width="16" height="14" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7 11h8M11 7v8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
-                <span class="starter-text"><strong>إجمالي مديونيات العملاء</strong><small>إجمالي مديونيات العملاء كام؟</small></span><span class="starter-arrow">↗</span>
+                <span class="starter-text"><strong data-i18n="starter.debts.t">إجمالي مديونيات العملاء</strong><small data-i18n="starter.debts.s">إجمالي مديونيات العملاء كام؟</small></span><span class="starter-arrow">↗</span>
               </button>
               <button class="starter-card" data-question="مين أعلى العملاء مديونية؟" type="button">
                 <span class="starter-icon amber"><svg viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M4 18h14M4 13l5-5 4 4 5-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-                <span class="starter-text"><strong>كبار العملاء المدينين</strong><small>مين أعلى العملاء مديونية للشركة؟</small></span><span class="starter-arrow">↗</span>
+                <span class="starter-text"><strong data-i18n="starter.top_debtors.t">كبار العملاء المدينين</strong><small data-i18n="starter.top_debtors.s">مين أعلى العملاء مديونية للشركة؟</small></span><span class="starter-arrow">↗</span>
               </button>
               <button class="starter-card" data-question="توزيع الموظفين على الأقسام إيه؟" type="button">
                 <span class="starter-icon indigo"><svg viewBox="0 0 22 22" fill="none" aria-hidden="true"><circle cx="9" cy="7" r="3" stroke="currentColor" stroke-width="1.6"/><path d="M3.5 18v-1.5A5.5 5.5 0 0 1 9 11a5.5 5.5 0 0 1 5.5 5.5V18M15 5a2.7 2.7 0 0 1 0 5.3m1.2 2.3a4.8 4.8 0 0 1 2.3 4.1V18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
-                <span class="starter-text"><strong>توزيع القوة العاملة</strong><small>توزيع الموظفين على الأقسام إيه؟</small></span><span class="starter-arrow">↗</span>
+                <span class="starter-text"><strong data-i18n="starter.headcount.t">توزيع القوة العاملة</strong><small data-i18n="starter.headcount.s">توزيع الموظفين على الأقسام إيه؟</small></span><span class="starter-arrow">↗</span>
               </button>
               <button class="starter-card" data-question="سجل الجزاءات والمخالفات الإدارية" type="button">
                 <span class="starter-icon rose"><svg viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M11 4v10M11 17h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
-                <span class="starter-text"><strong>الجزاءات والمخالفات الإدارية</strong><small>سجل الجزاءات والمخالفات الإدارية</small></span><span class="starter-arrow">↗</span>
+                <span class="starter-text"><strong data-i18n="starter.penalties.t">الجزاءات والمخالفات الإدارية</strong><small data-i18n="starter.penalties.s">سجل الجزاءات والمخالفات الإدارية</small></span><span class="starter-arrow">↗</span>
               </button>
               <button class="starter-card" data-question="توزيع الشكاوى والتذاكر على الأقسام" type="button">
                 <span class="starter-icon teal"><svg viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M7 6h11M7 11h11M7 16h11M3.5 6h.01M3.5 11h.01M3.5 16h.01" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
-                <span class="starter-text"><strong>شكاوى وتذاكر الأقسام</strong><small>توزيع الشكاوى والتذاكر على الأقسام</small></span><span class="starter-arrow">↗</span>
+                <span class="starter-text"><strong data-i18n="starter.tickets.t">شكاوى وتذاكر الأقسام</strong><small data-i18n="starter.tickets.s">توزيع الشكاوى والتذاكر على الأقسام</small></span><span class="starter-arrow">↗</span>
               </button>
               <button class="starter-card" data-question="آخر أوامر البيع المسجلة إيه؟" type="button">
                 <span class="starter-icon amber"><svg viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M4 5h14l-2 9H6L4 5zm4 12a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" stroke="currentColor" stroke-width="1.5"/></svg></span>
-                <span class="starter-text"><strong>حركة أوامر البيع</strong><small>آخر أوامر البيع المسجلة إيه؟</small></span><span class="starter-arrow">↗</span>
+                <span class="starter-text"><strong data-i18n="starter.sales.t">حركة أوامر البيع</strong><small data-i18n="starter.sales.s">آخر أوامر البيع المسجلة إيه؟</small></span><span class="starter-arrow">↗</span>
               </button>
               <button class="starter-card" data-question="مين العملاء المحتملين الجدد (Leads)؟" type="button">
                 <span class="starter-icon teal"><svg viewBox="0 0 22 22" fill="none" aria-hidden="true"><path d="M11 3v4M11 15v4M3 11h4M15 11h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="11" cy="11" r="3.5" stroke="currentColor" stroke-width="1.6"/></svg></span>
-                <span class="starter-text"><strong>الفرص والعملاء المحتملين</strong><small>مين العملاء المحتملين الجدد (Leads)؟</small></span><span class="starter-arrow">↗</span>
+                <span class="starter-text"><strong data-i18n="starter.leads.t">الفرص والعملاء المحتملين</strong><small data-i18n="starter.leads.s">مين العملاء المحتملين الجدد (Leads)؟</small></span><span class="starter-arrow">↗</span>
               </button>
               <button class="starter-card" data-question="ما هي التذاكر والشكاوى المفتوحة؟" type="button">
                 <span class="starter-icon indigo"><svg viewBox="0 0 22 22" fill="none" aria-hidden="true"><rect x="3.5" y="4" width="15" height="14" rx="2" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 8h7M7.5 11h7M7.5 14h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
-                <span class="starter-text"><strong>التذاكر المفتوحة</strong><small>ما هي التذاكر والشكاوى المفتوحة؟</small></span><span class="starter-arrow">↗</span>
+                <span class="starter-text"><strong data-i18n="starter.open_tickets.t">التذاكر المفتوحة</strong><small data-i18n="starter.open_tickets.s">ما هي التذاكر والشكاوى المفتوحة؟</small></span><span class="starter-arrow">↗</span>
               </button>
             </div>
-            <div class="honesty-note"><span class="info-mark">i</span><span id="honestyNote">استعلامات مفحوصة على قاعدة بيانات تجريبية (SQLite) بصلاحية قراءة فقط (Read-only).</span></div>
+            <div class="honesty-note"><span class="info-mark">i</span><span id="honestyNote" data-i18n="honesty_note">استعلامات مفحوصة على قاعدة بيانات تجريبية (SQLite) بصلاحية قراءة فقط (Read-only).</span></div>
           </section>
 
           <section class="conversation" id="conversation" aria-live="polite" aria-relevant="additions"></section>
@@ -196,13 +213,13 @@
           <section class="composer-area" aria-label="Ask a question">
             <form class="composer" id="questionForm">
               <label class="sr-only" for="questionInput">Your question</label>
-              <textarea id="questionInput" maxlength="1000" rows="2" placeholder="اسأل عن الموظفين، الأقسام، المهام، أو سياسات الشركة…"></textarea>
+              <textarea id="questionInput" maxlength="1000" rows="2" data-i18n-placeholder="question_ph" placeholder="اسأل عن الموظفين، الأقسام، المهام، أو سياسات الشركة…"></textarea>
               <div class="composer-footer">
-                <span class="composer-hint"><kbd>Enter</kbd> to ask <span>·</span> <kbd>Shift + Enter</kbd> for a new line</span>
-                <button class="ask-button" id="askButton" type="submit"><span>Ask assistant</span><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 9h11M9 4l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <span class="composer-hint" data-i18n-html="composer_hint"><kbd>Enter</kbd> to ask <span>·</span> <kbd>Shift + Enter</kbd> for a new line</span>
+                <button class="ask-button" id="askButton" type="submit"><span data-i18n="ask_button">Ask assistant</span><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 9h11M9 4l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
               </div>
             </form>
-            <p class="composer-disclaimer" id="composerDisclaimer">هذا المساعد بيجاوب من بيانات تجريبية محلية (SQLite) بصلاحية قراءة فقط، ومفيش اتصال مباشر بأنظمة 4S في وضع العرض ده.</p>
+            <p class="composer-disclaimer" id="composerDisclaimer" data-i18n="disclaimer">هذا المساعد بيجاوب من بيانات تجريبية محلية (SQLite) بصلاحية قراءة فقط، ومفيش اتصال مباشر بأنظمة 4S في وضع العرض ده.</p>
           </section>
         </div>
       </main>
@@ -217,19 +234,19 @@
             <circle cx="24" cy="9" r="2" fill="currentColor" />
           </svg>
         </span>
-        <h2 class="login-title">تسجيل الدخول</h2>
-        <p class="login-sub">سجّل دخولك عشان تشوف اللوحة والبيانات الخاصة بصلاحيتك.</p>
+        <h2 class="login-title" data-i18n="login_title">تسجيل الدخول</h2>
+        <p class="login-sub" data-i18n="login_sub">سجّل دخولك عشان تشوف اللوحة والبيانات الخاصة بصلاحيتك.</p>
         <label class="login-field">
-          <span>اسم المستخدم</span>
+          <span data-i18n="login_username">اسم المستخدم</span>
           <input id="loginUsername" type="text" autocomplete="username" required />
         </label>
         <label class="login-field">
-          <span>كلمة السر</span>
+          <span data-i18n="login_password">كلمة السر</span>
           <input id="loginPassword" type="password" autocomplete="current-password" required />
         </label>
         <p class="login-error" id="loginError" hidden></p>
-        <button class="ask-button login-submit" type="submit"><span>دخول</span><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 9h11M9 4l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <p class="login-hint">حسابات الديمو: exec · hr · finance · affairs — كلمة السر: demo1234</p>
+        <button class="ask-button login-submit" type="submit"><span data-i18n="login_submit">دخول</span><svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 9h11M9 4l5 5-5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <p class="login-hint" data-i18n="login_hint">حسابات الديمو: exec · hr · finance · affairs — كلمة السر: demo1234</p>
       </form>
     </div>
   </body>
