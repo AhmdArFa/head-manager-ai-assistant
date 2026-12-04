@@ -64,7 +64,9 @@ const I18N = {
     honesty_note: "استعلامات مفحوصة على قاعدة بيانات تجريبية (SQLite) بصلاحية قراءة فقط (Read-only).",
     question_ph: "اسأل عن الموظفين، الأقسام، المهام، أو سياسات الشركة…",
     composer_hint: "<kbd>Enter</kbd> للسؤال <span>·</span> <kbd>Shift + Enter</kbd> لسطر جديد",
-    ask_button: "اسأل المساعد", 
+    ask_button: "اسأل المساعد", ask_working: "بيشتغل…", 
+    user_exec: "المدير التنفيذي", user_hr: "مدير الموارد البشرية", user_finance: "مدير المالية", user_affairs: "مدير شؤون الموظفين",
+    role_executive: "الإدارة التنفيذية", role_hr: "الموارد البشرية", role_finance: "المالية", role_employee_affairs: "شؤون الموظفين",
     disclaimer: "هذا المساعد بيجاوب من بيانات تجريبية محلية (SQLite) بصلاحية قراءة فقط، ومفيش اتصال مباشر بأنظمة 4S في وضع العرض ده.",
     login_title: "تسجيل الدخول", login_sub: "سجّل دخولك عشان تشوف اللوحة والبيانات الخاصة بصلاحيتك.",
     login_username: "اسم المستخدم", login_password: "كلمة السر", login_submit: "دخول",
@@ -107,7 +109,9 @@ const I18N = {
     honesty_note: "Reviewed queries on a synthetic demo database (SQLite), read-only.",
     question_ph: "Ask about employees, departments, tasks, or company policies…",
     composer_hint: "<kbd>Enter</kbd> to ask <span>·</span> <kbd>Shift + Enter</kbd> for a new line",
-    ask_button: "Ask assistant",
+    ask_button: "Ask assistant", ask_working: "Working…",
+    user_exec: "Executive Manager", user_hr: "HR Manager", user_finance: "Finance Manager", user_affairs: "Employee Affairs Manager",
+    role_executive: "Executive Management", role_hr: "Human Resources", role_finance: "Finance", role_employee_affairs: "Employee Affairs",
     disclaimer: "This assistant answers from a local demo database (SQLite) with read-only access; no live connection to 4S systems in demo mode.",
     login_title: "Sign in", login_sub: "Sign in to see the dashboard and the data for your role.",
     login_username: "Username", login_password: "Password", login_submit: "Sign in",
@@ -214,6 +218,7 @@ function applyLanguage(lang, { persist = true, reload = true } = {}) {
   const langToggle = document.getElementById("langToggle");
   if (langToggle) langToggle.textContent = currentLang === "ar" ? "EN" : "ع";
   applyDataSourceLabels();
+  renderChip();
   const scheme = colorSchemeMeta ? colorSchemeMeta.content : "light dark";
   updateThemeUI(scheme);
   if (reload) loadDashboard();
@@ -265,16 +270,26 @@ function hideLogin() {
 }
 
 let currentRole = null;
+let currentMe = null;
 
-function applyIdentity(me) {
-  currentRole = me.role || null;
-  if (!userChip) return;
-  if (me.auth === "session" && me.display_name) {
+function renderChip() {
+  if (!userChip || !currentMe) return;
+  if (currentMe.auth === "session" && currentMe.display_name) {
+    const nameKey = `user_${currentMe.username || ""}`;
+    const localizedName = I18N[currentLang][nameKey] || currentMe.display_name;
+    const roleKey = `role_${currentMe.role || ""}`;
+    const localizedRole = I18N[currentLang][roleKey] || currentMe.role_label || currentMe.role;
     userChip.hidden = false;
-    userName.textContent = `${me.display_name} · ${me.role_label || me.role}`;
+    userName.textContent = `${localizedName} · ${localizedRole}`;
   } else {
     userChip.hidden = true;
   }
+}
+
+function applyIdentity(me) {
+  currentRole = me.role || null;
+  currentMe = me;
+  renderChip();
 }
 
 async function checkAuth() {
@@ -624,7 +639,7 @@ async function askQuestion(question) {
   const qNode = renderQuestion(trimmedQuestion);
   conversation.append(qNode);
   askButton.disabled = true;
-  askButton.querySelector("span").textContent = "Working…";
+  askButton.querySelector("span").textContent = t("ask_working");
   questionInput.value = "";
   try {
     const response = await fetch("/api/v1/ask", {
@@ -651,7 +666,7 @@ async function askQuestion(question) {
     conversation.append(renderError(error instanceof Error ? error.message : "Unknown connection error."));
   } finally {
     askButton.disabled = false;
-    askButton.querySelector("span").textContent = "Ask assistant";
+    askButton.querySelector("span").textContent = t("ask_button");
     questionInput.focus({ preventScroll: true });
   }
 }
