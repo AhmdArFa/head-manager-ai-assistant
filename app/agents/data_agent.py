@@ -3,9 +3,10 @@ import sqlite3
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.agents.composer_agent import ComposerAgent
 from app.agents.sql_agent import SqlAgent
 from app.db import DatabaseBackend
-from app.llm import OllamaClient, numbers_in_rows, numbers_in_text
+from app.llm import OllamaClient
 from app.rbac import SQLITE_ROLES, Role
 from app.semantic import configured_currency
 
@@ -244,6 +245,7 @@ class DataAgent:
         database_target: str | None = None,
         backend_type: str = "sqlite",
         llm_client: OllamaClient | None = None,
+        composer: ComposerAgent | None = None,
     ):
         self.backend_type = backend_type
         self.database_target = database_target
@@ -253,6 +255,8 @@ class DataAgent:
         if self.llm is not None and getattr(self.llm, "currency", None) is None:
             self.llm.currency = configured_currency(backend_type)
         self.sql_agent = SqlAgent(self.db, llm_client) if llm_client else None
+        # Style layer: every composed answer passes the number-grounding guard.
+        self.composer = composer or (ComposerAgent(llm_client) if llm_client else None)
 
     def _open_question(
         self,
@@ -294,15 +298,12 @@ class DataAgent:
         return [t.strip() for t in spec.table.split(",") if t.strip()]
 
     def _compose_over_rows(self, question: str, intent: str, rows: list[dict[str, Any]], fallback: str) -> tuple[str, str]:
-        """Ask the model to compose, but keep its answer only if every number in it
-        comes from the returned rows. A confident wrong figure falls back to the
-        grounded template."""
-        if not (self.llm and self.llm.enabled):
+        """Delegate phrasing to the response-crafting agent; its guard keeps the
+        answer only if every number in it comes from the returned rows. A
+        confident wrong figure falls back to the grounded template."""
+        if self.composer is None:
             return fallback, "template"
-        answer, model = self.llm.compose_answer(question, intent, rows, fallback)
-        if model and numbers_in_text(answer) <= numbers_in_rows(rows):
-            return answer, f"ollama ({model})"
-        return fallback, "template"
+        return self.composer.compose_over_rows(question, intent, rows, fallback)
 
     def _payroll_denied(self, question: str, role: Role) -> DataResult | None:
         """A salary question a role may never answer gets the RBAC refusal, not a guess.
@@ -465,13 +466,9 @@ class DataAgent:
         else:
             fallback_answer = self._format_answer_sqlite(intent, data, display_param)
 
-        answer = fallback_answer
-        composed_by = "template"
-        if self.llm and self.llm.enabled:
-            llm_ans, llm_model = self.llm.compose_answer(question, intent, data, fallback_answer)
-            if llm_model:
-                answer = llm_ans
-                composed_by = f"ollama ({llm_model})"
+        # Same composer + guard as the open-query path: a catalog answer the
+        # model rephrases is kept only when its numbers are all in the rows.
+        answer, composed_by = self._compose_over_rows(question, intent, data, fallback_answer)
 
         return DataResult(
             intent=intent,

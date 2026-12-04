@@ -484,20 +484,42 @@ function initTheme() {
   });
 }
 
+function formatStatValue(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return String(value);
+  return Number.isInteger(num)
+    ? num.toLocaleString("en-US")
+    : num.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+function renderHeadlineStat(stat) {
+  const card = node("div", "headline-stat");
+  card.append(node("span", "headline-value", formatStatValue(stat.value)));
+  card.append(node("span", "headline-label", stat.label));
+  return card;
+}
+
 async function loadDashboard() {
   const grid = document.getElementById("dashboardGrid");
   const note = document.getElementById("dashboardNote");
+  const headline = document.getElementById("dashboardHeadline");
+  const title = document.getElementById("dashboardTitle");
   if (!grid) return;
   try {
     const response = await fetch("/api/v1/dashboard", { headers: { Accept: "application/json", ...apiKeyHeader() } });
     if (!response.ok) {
       note.textContent = response.status === 401
-        ? "ادخل مفتاح الوصول (Access key) فوق عشان تشوف الملخص اليومي بصلاحيتك."
+        ? "ادخل مفتاح الوصول (Access key) فوق عشان تشوف اللوحة الخاصة بصلاحيتك."
         : "الملخص اليومي مش متاح دلوقتي.";
       return;
     }
     const body = await response.json();
-    note.textContent = `آخر تحديث: ${formatGeneratedAt(body.generated_at)} · الصلاحية: ${ROLE_LABELS[body.role] || body.role}`;
+    const panel = body.panel || null;
+    if (title && panel && panel.title) title.textContent = panel.title;
+    note.textContent = `آخر تحديث: ${formatGeneratedAt(body.generated_at)} · الصلاحية: ${(panel && panel.role_label) || ROLE_LABELS[body.role] || body.role}`;
+    if (headline) {
+      headline.replaceChildren(...((panel && panel.headline) || []).map(renderHeadlineStat));
+    }
     grid.replaceChildren(...body.sections.map(renderDashboardCard));
   } catch (_error) {
     note.textContent = "مش قادر يوصل للـ API عشان يحمّل الملخص اليومي.";

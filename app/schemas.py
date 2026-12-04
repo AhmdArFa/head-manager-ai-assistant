@@ -54,10 +54,25 @@ class DashboardSection(BaseModel):
     source: SourceEvidence | None = None
 
 
+class HeadlineStat(BaseModel):
+    key: str
+    label: str
+    value: float | int | str
+
+
+class RolePanel(BaseModel):
+    """The per-role panel: title, role label and headline numbers for its owner."""
+    key: str
+    title: str
+    role_label: str
+    headline: list[HeadlineStat] = Field(default_factory=list)
+
+
 class DashboardResponse(BaseModel):
     role: str
     generated_at: str
     backend: str
+    panel: RolePanel | None = None
     sections: list[DashboardSection] = Field(default_factory=list)
 
 

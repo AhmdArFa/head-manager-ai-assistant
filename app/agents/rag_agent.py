@@ -15,6 +15,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.agents.composer_agent import ComposerAgent
 from app.llm import OllamaClient
 from app.rbac import Role
 
@@ -98,9 +99,11 @@ def load_chunks(docs_path: Path) -> list[Chunk]:
 
 
 class RagAgent:
-    def __init__(self, docs_path: str | Path | None = None, llm: OllamaClient | None = None):
+    def __init__(self, docs_path: str | Path | None = None, llm: OllamaClient | None = None,
+                 composer: ComposerAgent | None = None):
         self.docs_path = Path(docs_path or os.getenv("DOCS_PATH", DEFAULT_DOCS_PATH))
         self.llm = llm
+        self.composer = composer or (ComposerAgent(llm) if llm else None)
         self.chunks = load_chunks(self.docs_path)
 
     def _visible(self, role: Role) -> list[Chunk]:
@@ -156,33 +159,9 @@ class RagAgent:
         ]
         top = hits[0][1]
         fallback = f"{top.text} [1]"
-        if self.llm and self.llm.enabled:
-            composed = self._compose(question, hits)
+        if self.composer is not None:
+            passages = [(c.doc, c.heading, c.text) for _, c in hits]
+            composed = self.composer.compose_over_documents(question, passages, citation_count=len(hits))
             if composed:
                 return RagResult(composed[0], citations, composed_by=f"ollama ({composed[1]})")
         return RagResult(fallback, citations)
-
-    def _compose(self, question: str, hits: list[tuple[float, Chunk]]) -> tuple[str, str] | None:
-        import httpx
-
-        model = self.llm.resolve_model()
-        if not model:
-            return None
-        sources = "\n\n".join(f"[{i + 1}] ({c.doc} / {c.heading})\n{c.text}" for i, (_, c) in enumerate(hits))
-        system = (
-            "Answer the question using ONLY the numbered sources. Cite sources inline like [1]. "
-            "Answer in the language of the question (Egyptian Arabic if Arabic). "
-            "If the sources do not contain the answer, say you could not find it."
-        )
-        try:
-            with httpx.Client(timeout=self.llm.timeout) as client:
-                resp = client.post(
-                    f"{self.llm.base_url}/api/chat",
-                    json={"model": model, "stream": False, "options": {"temperature": 0.1},
-                          "messages": [{"role": "system", "content": system},
-                                       {"role": "user", "content": f"Sources:\n{sources}\n\nQuestion: {question}"}]},
-                )
-                text = resp.json().get("message", {}).get("content", "").strip() if resp.status_code == 200 else ""
-                return (text, model) if text else None
-        except Exception:
-            return None

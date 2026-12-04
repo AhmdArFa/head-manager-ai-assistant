@@ -3,6 +3,7 @@ import time
 from uuid import uuid4
 
 from app.agents.approval_agent import ApprovalAgent, ApprovalStore
+from app.agents.composer_agent import ComposerAgent
 from app.agents.data_agent import DataAgent
 from app.agents.rag_agent import RagAgent
 from app.agents.report_agent import ReportAgent
@@ -37,12 +38,17 @@ class ChiefOrchestrator:
     ):
         self.backend_type = backend_type
         self.llm_client = llm_client
+        # Response-crafting agent: one style layer for every specialist answer.
+        # It polishes phrasing only - its guard rejects any number that is not
+        # in the executed query results or the retrieved passages.
+        self.composer = ComposerAgent(llm_client)
         self.data_agent = DataAgent(
             database_target=database_target,
             backend_type=backend_type,
             llm_client=llm_client,
+            composer=self.composer,
         )
-        self.rag_agent = RagAgent(docs_path=docs_path, llm=llm_client)
+        self.rag_agent = RagAgent(docs_path=docs_path, llm=llm_client, composer=self.composer)
         self.audit_store = audit_store or AuditStore()
         self.memory = memory or ConversationStore()
         self.report_agent = ReportAgent(self.data_agent.db)

@@ -217,7 +217,11 @@ def create_app(
 
     @application.get("/api/v1/dashboard", response_model=DashboardResponse, tags=["assistant"])
     def dashboard(role: Role = Depends(current_role)) -> DashboardResponse:
-        return DashboardResponse(**build_dashboard(orchestrator.data_agent.db, role, orchestrator.backend_type))
+        """The caller's role panel: headline numbers + sections for their scope."""
+        return DashboardResponse(**build_dashboard(
+            orchestrator.data_agent.db, role, orchestrator.backend_type,
+            approval_store=orchestrator.approval_agent.store,
+        ))
 
     @application.get("/api/v1/whoami", response_model=WhoAmIResponse, tags=["system"])
     def whoami(role: Role = Depends(current_role)) -> WhoAmIResponse:
