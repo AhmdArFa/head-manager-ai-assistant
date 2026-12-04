@@ -8,7 +8,7 @@ A role-aware, multi-agent company assistant. A department head asks any question
 - **Data agent, open text-to-SQL.** A local LLM (Ollama) writes its own `SELECT` for questions no one planned for. A validator and a restricted database connection make sure it can only read what the caller's role allows.
 - **Document agent (RAG).** Answers policy questions from company documents (English and Arabic) with numbered citations. Documents are filtered by role before retrieval.
 - **Report agent.** Ask for a report about a department (or the whole company) and it compiles one from real read-only queries: people, projects, tasks, expenses, payroll - only what the caller's role may read.
-- **Daily brief dashboard.** `GET /api/v1/dashboard` (and the لوحة اليوم panel in the demo UI) shows the day's key items at a glance: open tasks, project status, expenses per department, payroll, headcount - each with the query behind it.
+- **Role panels.** `GET /api/v1/dashboard` returns a panel per role - a title, headline stats and ordered sections for what that role cares about (finance: expenses, payroll, pending financial approvals; HR: headcount, open tasks, pending requests to decide; employee affairs: headcount only; executive: everything) - each with the query behind it.
 - **Role-based access control at the data level.** The finance head sees finance data, employee affairs sees only the employee directory, HR sees what HR needs. This is enforced in the database layer, not in the UI.
 - **Honest failure.** Unclear, unanswerable or unsafe requests are refused and traced. Nothing is guessed.
 
@@ -134,5 +134,6 @@ See [docs/roadmap.md](docs/roadmap.md) for what is next.
 - **Alerts & subscriptions**: threshold rules over role-scoped read-only queries (large expenses, many open tasks, stalled projects). `GET /api/v1/alerts` lists triggered rules; `POST /api/v1/alerts/subscriptions` (`{"rule_id", "subscribed"}`) subscribes a session.
 - **Report export**: `POST /api/v1/reports/export` (`{"question": "تقرير قسم الهندسة", "format": "csv|xlsx|pdf"}`) downloads the role-scoped report. CSV always works; xlsx needs openpyxl; PDF needs reportlab + arabic-reshaper + python-bidi.
 - **Conversation memory**: each API key (or `session_id` in the ask body) has its own short history; follow-up questions resolve against earlier turns. `GET/DELETE /api/v1/conversation`.
-- **Daily dashboard**: `GET /api/v1/dashboard` powers the "لوحة اليوم" panel in the demo UI, role-scoped and deterministic.
+- **Daily dashboard / role panels**: `GET /api/v1/dashboard` powers the role panel in the demo UI (headline stats + sections), role-scoped and deterministic. Pending approvals from the approval store appear on the hr/executive and finance panels under the same rules as the approvals API.
+- **Response-crafting agent**: one style layer inside the orchestrator polishes phrasing for data and document answers. It never adds content: every number in a composed answer must exist in the executed rows or retrieved passages (citation markers included), otherwise the answer falls back to the exact grounded template.
 - **Audit & review logs** (executive only): `GET /api/v1/audit`, `GET /api/v1/reviews`.

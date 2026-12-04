@@ -96,6 +96,7 @@ const FIELD_LABELS = {
   owner_department: "القسم المالك", balance: "الرصيد", emp_count: "عدد الموظفين",
   ticket_count: "عدد التذاكر", id: "الرقم", project_id: "المشروع",
   project_count: "عدد المشاريع", employee_count: "عدد الموظفين", total_payroll: "إجمالي الرواتب",
+  total_expenses: "إجمالي المصروفات",
   requester: "مقدم الطلب", decided_by: "قرر بواسطة", created_at: "تاريخ الطلب", kind: "نوع الطلب",
   summary: "الملخص", penalty_date: "التاريخ", salary: "المرتب",
 };
@@ -112,6 +113,13 @@ function humanize(value) {
 function formatGeneratedAt(iso) {
   const date = new Date(iso);
   return Number.isNaN(date.getTime()) ? iso : date.toLocaleString("ar-EG", { dateStyle: "short", timeStyle: "short" });
+}
+
+function formatCellValue(value) {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) {
+    return formatGeneratedAt(value);
+  }
+  return value;
 }
 
 function renderQuestion(question) {
@@ -536,7 +544,7 @@ function renderDashboardCard(section) {
     const list = node("ul", "dash-list");
     section.rows.slice(0, 6).forEach((row) => {
       const item = node("li");
-      item.textContent = Object.entries(row).map(([k, v]) => `${humanize(k)}: ${v}`).join(" · ");
+      item.textContent = Object.entries(row).map(([k, v]) => `${humanize(k)}: ${formatCellValue(v)}`).join(" · ");
       list.append(item);
     });
     if (section.rows.length > 6) {
